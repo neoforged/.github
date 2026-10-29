@@ -9,6 +9,7 @@ If there's any incorrect or missing information, please file an issue on this re
 Thank you to:
 
 - @bl4ckscor3 for `BY_ID` within enums now replaced by `EnumStreamCodec#byId`
+- @dinnerbone for information about `Updatable` in GUI elements
 
 ## Pack Changes
 
@@ -16,7 +17,24 @@ There are a number of user-facing changes that are part of vanilla which are not
 
 ## Client Registries
 
-Vanilla has now formalized the concept of a registration system for client-only objects, similar to normal registration via `BuiltInRegistries`. The client registry keys are stored in `ClientRegistries`, while the registries themselves are in `BuiltInClientRegistries`. Currently, the registries supported are for `BlockEntityRendererProvider`, `DebugScreenEntry`, `EntityRendererProvider`, `MenuScreens$ScreenConstructor`, and `ParticleProvider`. They are registered using the same `Registry#register` methods.
+Vanilla has now formalized the concept of a registration system for client-only objects, similar to normal registration via `BuiltInRegistries`. The client registry keys are stored in `ClientRegistries`, while the registries themselves are in `BuiltInClientRegistries`. Currently, the registries supported are for:
+
+| Registry | Type |
+|:---:|:---:|
+| `BLOCK_ENTITY_RENDERER` | `BlockEntityRendererProvider` |
+| `CONDITIONAL_ITEM_MODEL_PROPERTY_TYPE` | `MapCodec<ConditionalItemModelProperty>` |
+| `DEBUG_SCREEN_ENTRY` | `DebugScreenEntry` |
+| `ENTITY_RENDERER` | `EntityRendererProvider` |
+| `ITEM_MODEL_TYPE` | `MapCodec<ItemModel$Unbaked>` |
+| `ITEM_TINT_SOURCE_TYPE` | `MapCodec<ItemTintSource>` |
+| `MENU_SCREEN` | `MenuScreens$ScreenConstructor` |
+| `PARTICLE_PROVIDER` | `ParticleProvider` |
+| `RANGE_SELECT_ITEM_MODEL_PROPERTY_TYPE` | `MapCodec<RangeSelectItemModelProperty>` |
+| `SELECT_ITEM_MODEL_PROPERTY_TYPE` | `MapCodec<SelectItemModelProperty$Type<?, ?>>` |
+| `SPECIAL_MODEL_RENDERER_TYPE` | `MapCodec<SpecialModelRenderer$Unbaked<?>>` |
+| `SPRITE_SOURCE_TYPE` | `MapCodec<SpriteSource>` |
+
+They are registered using the same `Registry#register` methods.
 
 For `BlockEntityRendererProvider`, `EntityRendererProvider`, `MenuScreens$ScreenConstructor`, and `ParticleProvider`; the associated `ResourceKey` must have an `Identifier` that matches the associate `BlockEntityType`, `EntityType`, `MenuType`, or `ParticleType`; respectively. This is how the vanilla systems know to link the common and client registry objects.
 
@@ -103,22 +121,45 @@ Minecraft.getInstance().getTextureManager()
     );
 ```
 
-## Yeah, That's Definitely Renderable
+## Render Pass Layouts
 
-`GuiGraphicsExtractor` now provides access to the mouse XY coordinates along with the `DeltaTracker`. As such, `Renderable` no longer takes in these parameters, instead only providing the `GuiGraphicsExtractor`. Additionally, many GUI classes that were not previously `Renderable` now implement the interface.
+`RenderPassLayout`s provide a pathway to allow render passes and pipelines to use a variable number of attachments (e.g., texture outputs like color and depth) and subpasses when drawing to the screen. These layouts are then passed into `CommandEncoder#createRenderPass` along with the associated `GpuTextureView` attachments, either directly or when building a custom `RenderPassDescriptor`.
+
+`RenderPassLayout`s are built through the `builder` method by providing the `GpuFormat`s of the textures. First, the attachment is created by passing in the format to `$Builder#withAttachment` to get the `$Attachment` object. Then, the attachment is linked to a subpass created via `withSubpass` through either `$Builder$Subpass#withInputAttachment`, `withColorAttachment`, or `withDepthAttachment` depending on what the format is used for. Each subpass can only have a maximum of four attachments. Additionally, each layout can only have a total of 64 attachments and 64 subpasses. `RenderPassLayout#simple` creates a layout with one subpass with the given `GpuFormat`s. Note that the provided `GpuFormat`s must be in the same order as the textures provided when constructing the render pass.
+
+All vanilla render pass layouts are in `RenderPassLayouts`.
 
 ```java
-// In some `Renderable` subtype
-@Override
-public void extractRenderState(GuiGraphicsExtractor graphics) {
-    // The mouse coordinates.
-    int mouseX = graphics.mouseX();
-    int mouseY = graphics.mouseY();
+// Create a custom render pass layout.
 
-    // The partial ticks (also known as 'a').
-    float partialTick = graphics.partialTicks();
+// Creates a layout with only one subpass.
+// If multiple subpasses, construct using `RenderPassLayout#builder`.
+public static final RenderPassLayout EXAMPLE_LAYOUT = RenderPassLayout.simple(
+    // The name of the layout.
+    "Color + Depth + Red",
+    // The formats of the textures.
+    GpuFormat.RGBA8_UNORM,
+    GpuFormat.D32_FLOAT,
+    GpuFormat.R8_UNORM
+);
 
-    // ...
+// In some rendering method.
+// Assume we created three `GpuTextureView`s:
+// - GpuTextureView color
+// - GpuTextureView depth
+// - GpuTextureView red
+try (RenderPass pass = RenderSystem.getDevice()
+    .createCommandEncoder()
+    .createRenderPass(
+        // The name of the render pass.
+        () -> "Example blit",
+        // The layout to use.
+        EXAMPLE_LAYOUT,
+        // The texture views in attachment order.
+        // For ours, this is color, depth, then red.
+        color, depth, red
+    )) {
+    // Setup the pass and draw.
 }
 ```
 
@@ -141,7 +182,7 @@ public static RenderPipeline example(ExampleParameters parameters) {
         "examplemod:example",
         // A function to construct a render pipeline from the parameters.
         // In this example, the input would the object we passed in.
-        (ExampleParameters params) -> RenderPipeline.builder(GUI_SNIPPET)
+        (ExampleParameters params) -> RenderPipeline.builder(IMPROVED_FOG_SNIPPET)
             .withLocation(Identifier.withNamespaceAndPath("examplemod", "example_" + Boolean.toString(params.value())))
             .build()
     );
@@ -175,6 +216,63 @@ RenderPipelines.block(new RenderPipelines.BlockParameters(BlockRenderPipelineVar
 How the parameters translate to the previous `RenderPipeline` constants is available in the changelog.
 
 As for custom implementations of `RenderPipeline`, these systems may or may not be used. The only major difference are the `OitStage -> RenderPipeline` providers passed around and that most of the associated `RenderPipeline$Snippet`s have been inlined into the construction methods.
+
+## Yeah, That's Definitely Renderable
+
+`GuiGraphicsExtractor` now provides access to the mouse XY coordinates along with the `DeltaTracker`. As such, `Renderable` no longer takes in these parameters, instead only providing the `GuiGraphicsExtractor`. Additionally, many GUI classes that were not previously `Renderable` now implement the interface.
+
+```java
+// In some `Renderable` subtype
+@Override
+public void extractRenderState(GuiGraphicsExtractor graphics) {
+    // The mouse coordinates.
+    int mouseX = graphics.mouseX();
+    int mouseY = graphics.mouseY();
+
+    // The partial ticks (also known as 'a').
+    float partialTick = graphics.partialTicks();
+
+    // ...
+}
+```
+
+GUI elements may also implement `Updatable` to handle any logic that should occur immediately before extraction, as ideally, `extractRenderState` should be purely a getter to construct the state. These 'updates' are handled within the `update` method, only taking in the delta tracker. Vanilla uses this to handle any time specific variables and the mouse hover state in `AbstractSelectionList`s:
+
+```java
+// In some `Updatable` subtype
+// Usually on some `Renderable` subtype
+private int size;
+
+@Override
+public void update(DeltaTracker deltaTracker) {
+    // Perform any logic required for extraction.
+    this.size = Mth.lerp(deltaTracker.getGameTimeDeltaTicks(), 0, 100);
+}
+
+@Override
+public void extractRenderState(GuiGraphicsExtractor graphics) {
+    // Only use the values instead of updating them.
+    graphics.horizontalLine(0, this.size, 0, 0xFFFFFFFF);
+}
+```
+
+Additionally, all `GuiGraphicsExtractor` methods that take in a `RenderPipeline` now take in a `GuiPipeline`. `GuiPipeline`s are wrappers around the `RenderPipeline`, either constructed from its `GuiRenderPipelineVariant` or supplied directly. Each pipeline is given a key that increments with each construction to use when sorting the extracting elements for rendering to the screen. Like the dynamic pipelines above, how each pipeline variant maps to its previous render pipeline can be found in the changelog, or directly inferred through its field name.
+
+```java
+// Creating your own pipeline can be down by providing a variant or
+// supplying your own pipeline.
+public static final GuiPipeline EXAMPLE_GUI_PIPELINE = GuiPipeline.of(
+    // From dynamic pipeline construction example.
+    () -> example(new ExampleParameters(false))
+);
+
+// In some `Renderable` subtype
+@Override
+public void extractRenderState(GuiGraphicsExtractor graphics) {
+    // Pass the created gui pipeline.
+    graphics.blit(EXAMPLE_GUI_PIPELINE, /* ... */);
+}
+```
 
 ## Block Sound Sets
 
@@ -233,7 +331,7 @@ Most sound fields across the various datapack registry objects have been marked 
 
 Flowing and source fluids have been combined into a single `Fluid` instance. The source and flowing state are checked via `isSource`. `FlowingFluid` differentiates source and flowing through the `BlockStateProperties#SOURCE` boolean property. `isFalling` is also added for fluids flowing downwards due to gravity, which is handled by `BlockStateProperties#LEVEL_FLOWING` if the value is 8 and the fluid is not a source.
 
-Implementation-wise, this means that the `$Flowing` and `$Source` subclasses are no longer needed, along with `FlowingFluid#getFlowing()` and `getSource()`. As each fluid now represents all possible states, tag comparison is no longer necessary and can be done directly by comparing the `Fluid`s via the `FluidState` passed around. Additionally, `Fluid`s now take in a `Fluid$Properties`, which is responsible for setting the associated bucket item, sound event on bucket pickup, the drip particle, its explosion resistance, whether the fluid randomly ticks, and the amount of drag it puts on entities moving through.
+Implementation-wise, this means that the `$Flowing` and `$Source` subclasses are no longer needed, along with `FlowingFluid#getFlowing()` and `getSource()`. As each fluid now represents all possible states, tag comparison is no longer necessary and can be done directly by comparing the `Fluid`s via the `FluidState` passed around. Additionally, `Fluid`s now take in a `Fluid$Properties`, which is responsible for setting the associated bucket item, sound event on bucket pickup, the drip particle, its explosion resistance, whether the fluid randomly ticks, the amount of drag it puts on entities moving through, the type of fog to display when the camera is within the fluid, and the scalar to apply to the entity's fall distance when falling through the fluid.
 
 ```java
 // Assume we have some `ExampleFluid` extends `FlowingFluid` with the
@@ -261,8 +359,18 @@ public static final ExampleFluid EXAMPLE_FLUID = new ExampleFluid(
         // direction that drag is felt in depends on the movement implementation.
         // Defaults to 1f.
         .drag(0.8f)
+        // The type of fog to display when the camera is within the fluid. As an
+        // enum, only the vanilla fog types are available (e.g., WATER, LAVA).
+        // Defaults to NONE.
+        .fogType(FogType.LAVA)
+        // The scalar applied to the fall distance of the entity when falling
+        // through the fluid. Usually a value between 0-1 to reduce damage.
+        // Defaults to 0f.
+        .fallDistanceMultiplier(0.5f)
 );
 ```
+
+Additionally, the `minecraft:swimmable` fluid tag was added to determine whether an entity can swim in the fluid.
 
 ## Debug Facts
 

@@ -40,12 +40,16 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `ignores_poison_and_regen` split into `immune_to_poison`, `immune_to_regeneration`
     - `immune_to_weakness`
     - `immune_to_wither`
+    - `swimming`
+    - `flying`
 - `minecraft:fluid`
     - `water`, `lava` marked as deprecated
+    - `swimmable`
 - `minecraft:item`
     - `sheep_wool_dyes`
     - `frostbite_preferred_weapons`
     - `knocks_back_players_even_with_zero_damage`
+    - `sulfur_cube_archetype/cold`
 
 ## Source Changes
 
@@ -60,7 +64,12 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - The overload remains for no device depth, passing in the Z frag coordinate
 - `com.mojang.blaze3d.audio.Library#getChannelDebugString` now takes in a `DebugFact`, returning nothing
 - `com.mojang.blaze3d.pipeline`
+    - `PipelineBuilder#compilePipeline` now takes in a `RenderPassLayout$Subpass`
     - `PipelineCache` now takes in a `PipelineBuilder` instead of the `GpuDevice`
+        - `insert` now takes in the `$Key` instead of the `RenderPipeline`
+        - `get` now takes in a `RenderPassLayout$Subpass`
+            - It can optionally also take in only the `$Key`
+        - `$Key` - An identifier representing a pipeline used within a specific subpass.
     - `RenderTarget#blitAndBlendToTexture` no longer takes in the `GpuTextureView` for the output depth
 - `com.mojang.blaze3d.platform`
     - `NativeLibrariesBootstrap#isVulkanLoaderAvailable` -> `VulkanBackend#isVulkanLoaderAvailable`, now `private` from `public`
@@ -76,16 +85,42 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `getScissorStateForRenderTypeDraws` is removed
         - `getPipelineBuilder` - Returns the compiler for the `RenderPipeline`s.
         - `isMultidrawIndirectAvailable` - Whether multidraw indirect calls are available to use for the GPU device.
+        - `getCompiledPipelineNullable`, `getCompiledPipeline` now take in the `RenderPassLayout$Subpass`
     - `ScissorState` -> `com.mojang.renderpearl.util.ScissorState`
+- `com.mojang.checker`
+    - `AllowMutableValue` - (Guess as source not provided, so unused) An annotation that marks a field can hold a mutable value.
+    - `PackagePrivate` - (Guess as source not provided, so unused) An annotation that marks some type as having package-private access.
+- `com.mojang.checker.dispatch.ThisTypeInVar` - (Guess as source not provided, so unused) An annotation that marks a method that has access to the `this` instance field.
+- `com.mojang.checker.dispatch.serialization.RequiredNamedFields` - (Guess as source not provided, so unused) An annotation that marks some type as to require named fields for proper serialization.
 - `com.mojang.realmsclient.gui.screens.AbstractRealmsCodeScreen#MENU_LIST_BACKGROUND` -> `Screen#MENU_LIST_BACKGROUND`
 - `com.mojang.renderpearl.api.commands`
     - `CommandEncoder`
         - `clearColorAndDepthTextures(GpuTexture, Vector4fc, GpuTexture, double, int, int, int, int, int)` is removed
         - `writeToTexture(GpuTexture, NativeImage, ...)` -> `NativeImage#writeToGpuTexture`
         - `copyTextureToBuffer` no longer takes in a `Runnable` callback
-    - `RenderPass#MAX_VERTEX_BUFFERS` -> `CompiledRenderPipeline$CreateInfo#MAX_VERTEX_BUFFERS`, now eight from sixteen
+        - `createRenderPass` now takes in a `RenderPassLayout`
+            - There is also an overload that takes in the `RenderPassLayout` along with some `GpuTextureView` attachments
+    - `RenderPass`
+        - `MAX_VERTEX_BUFFERS` -> `CompiledRenderPipeline$CreateInfo#MAX_VERTEX_BUFFERS`, now eight from sixteen
+        - `layout` - The layout used by the pass.
+        - `activeSubpass` - Returns the current subpass of the layout drawing.
+        - `nextSubpass` - Sets up the next subpass to draw.
+        - `setUniform` now has an overload that only takes in the `String` name and `GpuTextureView`
+        - `$RenderArea` now has an overload that only takes in the `GpuTextureView`
+    - `RenderPassDescriptor` now takes in a `RenderPassLayout` and a list of `$Attachment`s instead of list of color `$Attachment`s and the depth `$Attachment`
+        - `builder` now takes in a `RenderPassLayout`
+            - Also an overload that only takes in the `RenderPassLayout`
+        - `$Attachment` no longer has a generic for the clear value, instead using `$Attachment$ClearValue`
+            - The constructor also takes in `boolean`s for loading and storing the generated values of the image across passes
+            - `$ClearValue` - A record that specifies the clear color, depth, and stencil values.
+        - `$Builder` is now `public` from `private`, taking in a `RenderPassLayout`
+            - `withColorAttachment` replaced by `withAttachment` for a `RenderPassLayout` with color
+            - `withUnusedColorAttachment` replaced by `withAttachmentDontLoadDontStore` for a `RenderPassLayout` without a color
+            - `withDepthAttachment` replaced by `withAttachment` for a `RenderPassLayout` with depth
+            - `withRenderArea` replaced by `build` taking in the `RenderPass$RenderArea`
 - `com.mojang.renderpearl.api.device`
     - `DeviceFeatures#dxgiSurface` - Whether the DirectX Graphics Interface (DXGI) is available as an intermediate library.
+    - `DeviceLimits#maxColorAttachments` replaced by `RenderPassLayout#MAX_COLOR_ATTACHMENTS`
     - `GpuBackend#createDevice` now takes in the application `String` name and `int` version
     - `GpuDebugOptions` now takes in `boolean`s for whether the shaders are currently being debugged (i.e., if renderdoc is attached), and whether the passed in data heading towards the GPU should be strictly validated (i.e., if the game is running in an IDE)
     - `GpuDevice`
@@ -94,23 +129,25 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `createSurface` now takes in a `boolean` for whether the DXGI surface should be used as the intermediate library.
     - `GpuSurface#isDXGI` - Whether the surface uses the DirectX Graphics Interface (DXGI).
 - `com.mojang.renderpearl.api.pipeline`
-    - `DepthStencilState#OFF` - Disables the depth stencil.
+    - `ColorTargetState#format` replaced by `RenderPassLayout#attachmentFormats`
+    - `RenderPassLayout` - A layout defining the attachments (e.g., color, depth, stencil) and subpasses used by a `RenderPass`.
     - `RenderPipeline` -> `com.mojang.blaze3d.pipeline.RenderPipeline`
-        - The constructor now takes in the `GpuFormat` for the depth stencil
-        - `getDepthStencilFormat`, `$Snippet#depthStencilFormat` - The format of the depth stencil.
+        - The constructor no longer takes in the `int` sort key
+        - `getSortKey` -> `GuiPipeline#getSortKey`
+        - `updateSortKeySeed` -> `GuiPipeline#updateSortKeySeed`
         - `fromSnippets` - Constructs a new `RenderPipeline` from the given snippets.
-        - `$Builder#withDepthStencilFormat` - Sets the format of the depth stencil, must be a `GpuFormat` where `hasDepthAspect` returns `true`.
     - `ShaderSource` -> `com.mojang.blaze3d.pipeline.ShaderSource`
     - `ShaderType`
         - `byLocation` is removed
         - `idConverter` is removed, replaced by `getExtension`
         - `getExtension` - Returns the extension of the shader type.
+    - `UniformType$INPUT_ATTACHMENT` - A uniform type representing some input attachment (e.g., color, depth, stencil). 
 - `com.mojang.renderpearl.api.vertex`
     - `VertexFormat` -> `com.mojang.blaze3d.vertex.VertexFormat`
     - `VertexFormatElement` -> `com.mojang.blaze3d.vertex.VertexFormatElement`
 - `com.mojang.renderpearl.backend.api`
     - `BackendRenderPipeline$CreateInfo` -> `CompiledRenderPipeline$CreateInfo`
-        - The constructor now takes in the list of `SpvModule` shaders used instead of `$Shader`s, a list of `$Uniform`s instead of `BindGroupLayout$UniformDescription`s, and the depth stencil `GpuFormat`
+        - The constructor now takes in the list of `SpvModule` shaders used instead of `$Shader`s, a list of `$Uniform`s instead of `BindGroupLayout$UniformDescription`s, and the `RenderPassLayout$Subpass`
         - `$Shader` is removed
         - `$Uniform` - A intermediate uniform to compile.
     - `CommandEncoderBackend`
@@ -119,9 +156,11 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `copyTextureToBuffer` no longer takes in a `Runnable` callback
     - `GpuDeviceBackend#createSurface` now takes in a `boolean` for whether the DXGI surface should be used as the intermediate library.
     - `GpuSurfaceBackend#isDXGI` - Whether the surface uses the DirectX Graphics Interface (DXGI).
+    - `RenderPassBackend#nextSubpass` - Sets up the next subpass to draw.
     - `SpvModule` -> `.renderpearl.api.pipeline.SpvModule`
         - `name` - The name of the shader.
         - `entryPoint` - The name of the starting method (`PipelineBuilder` hardcodes this to "main").
+        `$Descriptor#inputAttachmentIndex` - The index of the associated input attachment.
 - `com.mojang.renderpearl.backend.opengl`
     - `BufferStorage` class is now package-private from `public`
         - `createBuffer` now takes in the `GlDevice`
@@ -134,7 +173,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - The constructor now takes in the `GlDevice`
         - `$Direct` is now package-private from `public`
             - The constructor now takes in the `GlDevice`
-    - `GlCommandEncoder#awaitSubmit` is now package-private from `public`
+    - `GlCommandEncoder`
+        - `awaitSubmit` is now package-private from `public`
+        - `beginSubpass` - Draws the subpass to the associated framebuffer.
     - `GlDevice#stateManager` - The manager for OpenGL's current state.
     - `GlGlobalState` - A state for the current window and context to use.
     - `GlPipelineRecompiler` now takes in the `GlStateManager` and a `boolean` for whether the shaders are currently being debugged
@@ -143,7 +184,8 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `GlProgram#setupBindGroupLayouts` now takes in a `GlStateManager` and a list of `CompiledRenderPipeline$CreateInfo$Uniform`s instead of `BindGroupLayout$UniformDescription`s
         - `uniformCount` replaced by `maxUniformBinding`
     - `GlQueryPool` now takes in the `GlDevice`
-    - `GlRenderPass#vertexBuffers` is now an array of size 8 instead of 16
+    - `GlRenderPass` now takes in a `RenderPassLayout` instead of a `int` color attachment count
+        - `vertexBuffers` is now an array of size 8 instead of 16
     - `GlSampler` now takes in the `GlDevice`
     - `GlStateManager` is now an instance class instead of a static holder
         - All `static` fields and most methods are now instance fields and methods
@@ -178,7 +220,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `device` - The OpenGL device.
         - `encoder` is now `protected` from package-private
         - `$TransientGpuBuffer` now takes in the `GlDevice`
-    - `Uniform$Utb` now takes in the `GlStateManager`
+    - `Uniform`
+        - `$Utb` now takes in the `GlStateManager`
+        - `$InputAttachment` - A uniform that represents some input attachment (e.g., color, depth, stencil).
 - `com.mojang.renderpearl.backend.vulkan`
     - `D3D12GpuSurface` - The surface implementation for Direct3D 12.
     - `DescriptorPool` - Maintains a pool of descriptors, analogous to VkDescriptorPool.
@@ -194,10 +238,13 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `uniforms` now returns a list of `CompiledRenderPipeline$CreateInfo$Uniform`s instead of `BindGroupLayout$UniformDescription`
         - `maxUniformBinding` - The maximum number of uniform bindings used by the pipeline.
         - `withDepthPipeline`, `withoutDepthPipeline` replaced by `vkPipeline`
+    - `VulkanUtils`
+        - `hasBit` - Checks if the bit field has the provided index set.
+        - `putArgb` -> `putRGBA`
 - `com.mojang.renderpearl.frontend`
     - `FrontendCommandEncoder` now takes in the `FrontendGpuDevice` instead of the `GpuDeviceBackend`
-    - `FrontendRenderPass` now takes in a nullable `GpuFormat` for the depth attachment instead of a `boolean`, and the `FrontendGpuDevice` instead of the `GpuDeviceBackend`
-    - `FrontendRenderPipeline` now takes in an `IntList` for the used vertex buff slots instead of a list of `VertexFormat`s, a list of `CompiledRenderPipeline$CreateInfo$Uniform`s instead of `BindGroupLayout$UniformDescription`, and the depth stencil `GpuFormat`
+    - `FrontendRenderPass` now takes in the `renderPassLayout` and list of `GpuTextureView`s for the attachments instead of a `boolean` for the depth attachment, and the `FrontendGpuDevice` instead of the `GpuDeviceBackend`
+    - `FrontendRenderPipeline` now takes in an `IntList` for the used vertex buff slots instead of a list of `VertexFormat`s, a list of `CompiledRenderPipeline$CreateInfo$Uniform`s instead of `BindGroupLayout$UniformDescription`, and the `RenderPassLayout$Subpass`
 - `com.mojang.renderpearl.frontend.shaders`
     - `GlslCompiler` -> `com.mojang.blaze3d.pipeline.GlslCompiler`
         - The constructor no longer takes in any `boolean`s
@@ -275,7 +322,17 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `preferDXGIPresent` - Whether the graphics library used should be the DirectX Graphics Interface (DXGI) when present.
         - `extractRenderState` - Extracts the render state of the options.
     - `PresenceSharing#getSprites` - Returns the sprites used for each presence setting.
+    - `StringSplitter`
+        - `$FlatComponents` now takes in a `Deque` instead of a `List`
+            - `charAt` is removed
+            - `splitAt` now takes in the `ComponentCollector`, returning nothing
+            - `getRemainder` now takes in the `ComponentCollector`, returning nothing
+            - `findNextLineBreak` - Finds the next line break in the current text.
+        - `$LineBreakFinder`
+            - `resetForNewLine` - Resets the finder for a new line.
+            - `getSplitCodepoint` - Returns the codepoint of the found linebreak.
 - `net.minecraft.client.color.ColorLerper#MUSIC_NOTE_COLORS` -> `MUSIC_NOTE_DYES`
+- `net.minecraft.client.color.item.ItemTintSources#bootstrap` now takes in the client `Registry`, returning the last registered entry
 - `net.minecraft.client.core.registries`
     - `BuiltInClientRegistries` - The client vanilla registries.
     - `ClientRegistries` - The identifiers for the client vanilla registries.
@@ -286,21 +343,28 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `createIcicle` - Creates the model for the icicle.
     - `createFrostedIce` -> `createCrackingIce`, now taking in the associated `Block`
     - `createBrittleIce` - Creates the model for brittle ice.
-- `net.minecraft.client.data.models.model.ModelTemplates#ICICLE`, `ICICLE_BASE` - Templates for the icicle block.
+- `net.minecraft.client.data.models.model`
+    - `ModelTemplates`
+        - `ICICLE`, `ICICLE_BASE` - Templates for the icicle block.
+        - `CUBE_TOP` is removed
+    - `TexturedModel#CUBE_TOP` is removed
 - `net.minecraft.client.gui`
+    - `Gui#update` now takes in the `DeltaTracker`
     - `GuiGraphicsExtractor`
+        - All methods that took in a `RenderPipeline` now take in a `GuiPipeline`
         - `deltaTracker` - The time delta tracker.
         - `mouseX`, `mouseY` - The mouse coordinates as long as the mouse is not supressed.
         - `extractWithoutMouse` - Runs some runnable with the mouse surpressed, typically for extraction.
         - `partialTicks` - The partial tick of the game.
         - `extractDeferredElements` no longer takes any arguments
-    - `Hud` now implements `Renderable`
+    - `GuiPipeline` - A wrapped `RenderPipeline` used for rendering within a GUI.
+    - `Hud` now implements `Renderable` and `Updatable`
         - `extractRenderState` no longer takes in the `DeltaTracker`
 - `net.minecraft.client.gui.components`
     - `AbstractButton#extractContents` no longer takes in the `int` mouse XY and `float` partial tick
     - `AbstractCycleButton` - An abstract class for creating a button that can cycle through some values.
     - `AbstractScrollArea#extractScrollbar` no longer takes in the `int` mouse XY
-    - `AbstractSelectionList`
+    - `AbstractSelectionList` now implements `Updatable`
         - `INWORLD_MENU_LIST_BACKGROUND` -> `Screen#INWORLD_MENU_LIST_BACKGROUND`
         - `extractListItems`, `extractItem` no longer take in the `int` mouse XY and `float` partial tick
         - `$Entry#extractContent` no longer takes in the `int` mouse XY and `float` partial tick
@@ -364,6 +428,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `SpriteIconCycleButton` - A cycle button that cycles through sprites for the values.
     - `SubtitleOverlay` now implements `Renderable`
     - `TabButton` now takes in the label `Component`
+    - `Updatable` - A render element that can update its data every frame, typically for any data that should updated immediately before extraction, like timing.
 - `net.minecraft.client.gui.components.debug`
     - `DebugColumn` - A column containing the debug contents to display.
     - `DebugCustomRenderer` - A renderer for displaying a custom UI for a debug group.
@@ -410,7 +475,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
 - `net.minecraft.client.gui.font`
     - `FontTexture` no longer extends `AbstractTexture` and implements `Dumpable`, instead implementing `AutoCloseable`
         - The constructor now takes in the `TexutureManager` and texture `Identifier` instead of the supplied `String` label
+    - `GlyphRenderTypes` now takes in a `GuiPipeline` instead of a `RenderPipeline`
     - `TextFieldHelper` is removed
+    - `TextRenderable#guiPipeline` now returns a `GuiPipeline` instead of a `RenderPipeline`
 - `net.minecraft.client.gui.layouts.HeaderAndFooterLayout`
     - `CONTENT_MARGIN_TOP` -> `DEFAULT_CONTENT_MARGIN_TOP`, now `public` from `private`
     - `setContentMarginTop` - Sets the top margin for the content.
@@ -420,20 +487,25 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `MenuScreens`
         - `bootstrap` - Registers the vanilla menu screens.
         - `$ScreenConstructor` is now `public` from `private`
+    - `Overlay` now implements `Updatable`
     - `PauseScreen`
         - `OTHER_PLAYERS_SPRITE` - Sprite for the other players button.
         - `DRAFT_REPORT_TOOLTIP` - Tooltip for drafting a report.
-    - `Screen`
+    - `Screen` now implements `Updatable`
         - `isInitialized` - Whether the screen has been initialized.
         - `extractListSeparators` - Blits the header and footer separators for some layout.
         - `extractRenderStateWithTooltipAndSubtitles`, `extractBackground` no longer take in the `int` mouse XY and `float` partial tick
         - `extractPanorama` no longer takes in the `float` partial tick
+        - `addRenderableOnly` is removed
+        - `extractBackgroundScreen` - Extracts the background followed by the screen's render state without the mouse.
 - `net.minecraft.client.gui.screens.achievement.StatsScreen$ItemStatisticsList`
     - `blockColumns` -> `BLOCK_COLUMNS`, now `private` and `static` from `protected`
     - `itemColumns` -> `ITEM_COLUMNS`, now `private` and `static` from `protected`
 - `net.minecraft.client.gui.screens.advancement`
     - `AdvancementsScreen#extractWindow` no longer takes in the `int` mouse XY
-    - `AdvancementTab#extractTab` no longer takes in the `int` mouse XY
+    - `AdvancementTab`
+        - `extractTab` no longer takes in the `int` mouse XY
+        - `centerIfNeeded` - Centers the advancement tab if not already centered.
 - `net.minecraft.client.gui.screens.debug.DebugOptionsScreen$OptionEntry` now takes in a `ResourceKey` instead of an `Identifier`
 - `net.minecraft.client.gui.screens.friends`
     - `AbstractFriendsEntryContainerWidget` class is now `public` from package-private
@@ -521,9 +593,11 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `JukeboxScreen` - The screen for displaying the jukebox playlist.
     - `MerchantScreen$TradeOfferButton#extractToolTip` no longer takes in the `int` mouse XY
     - `SignEditScreen#MAGIC_BACKGROUND_SCALE` is now `private` from `public`
+- `net.minecraft.client.gui.screens.options.controls.KeyBindsScreen#updateResetAllButton` - Updates the activeness of the reset all button.
 - `net.minecraft.client.gui.screens.recipebook`
     -  `GhostSlots#extractTooltip` no longer takes in the `int` mouse XY
-    -  `RecipeBookComponent#extractTooltip` no longer takes in the `int` mouse XY
+    -  `RecipeBookComponent` now implements `Updatable`
+        - `extractTooltip` no longer takes in the `int` mouse XY
     -  `RecipeBookPage`
         - `extractRenderState` no longer takes in the `int` mouse XY and `float` partial tick
         - `extractTooltip` no longer takes in the `int` mouse XY
@@ -629,6 +703,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `oitCloudDepth` is removed
     - `PlayerSkinRenderCache#createSkinLookup` - Looks up the player skin from the given profile.
     - `PostPass$TextureInput` now takes in a `TextureHandle` instead of an `AbstractTexture`
+    - `RenderPassLayouts` - The layouts vanilla uses for their `RenderPass`es.
     - `RenderPipelines` -> `.pipeline.RenderPipelines`
         - `IS_GUI` and `IS_SEE_THROUGH` shader defined replaced by `AFFECTED_BY_FOG_AND_LIGHT`
             - More specifically, `!IS_GUI && !IS_SEE_THROUGH = AFFECTED_BY_FOG_AND_LIGHT`
@@ -663,6 +738,8 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `OIT_PARTICLE_SNIPPET` inlined into `particle`
         - `WEATHER_SNIPPET` inlined into `particle`
         - `CRUMBLING_SNIPPET` inlined into `crumbling`
+        - `GUI_SNIPPET` inlined into `gui`
+        - `GUI_TEXTURED_SNIPPET` inlined into `gui`
         - `GUI_TEXT_SNIPPET` inlined into `text`
         - `POST_PROCESSING_SNIPPET` inlined within `PostChain#createPass`
         - `SOLID_BLOCK` replaced by `block` with `BlockRenderPipelineVariant#SOLID`
@@ -770,11 +847,22 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `SUNRISE_SUNSET` replaced by `sky` with `SkyRenderer$SkyElement#SUNRISE_SUNSET`
         - `STARS` replaced by `sky` with `SkyRenderer$SkyElement#STARS`
         - `CELESTIAL` replaced by `sky` with `SkyRenderer$SkyElement#CELESTIAL`
+        - `GUI` replaced by `gui` with `GuiRenderPipelineVariant#DEFAULT`
+        - `GUI_INVERT` replaced by `gui` with `GuiRenderPipelineVariant#INVERT`
+        - `GUI_TEXT_HIGHLIGHT` replaced by `gui` with `GuiRenderPipelineVariant#TEXT_HIGHLIGHT`
+        - `GUI_TEXTURED` replaced by `gui` with `GuiRenderPipelineVariant#TEXTURED`
+        - `GUI_TEXTURED_PREMULTIPLIED_ALPHA` replaced by `gui` with `GuiRenderPipelineVariant#TEXTURED_PREMULTIPLIED_ALPHA`
+        - `BLOCK_SCREEN_EFFECT`, `FIRE_SCREEN_EFFECT` merged into `SCREEN_EFFECT`
+        - `GUI_OPAQUE_TEXTURED_BACKGROUND` replaced by `gui` with `GuiRenderPipelineVariant#OPAQUE_TEXTURED_BACKGROUND`
+        - `GUI_NAUSEA_OVERLAY` replaced by `gui` with `GuiRenderPipelineVariant#NAUSEA_OVERLAY`
+        - `VIGNETTE` replaced by `gui` with `GuiRenderPipelineVariant#VIGNETTE`
+        - `CROSSHAIR` replaced by `gui` with `GuiRenderPipelineVariant#crosshair`
+        - `MOJANG_LOGO` replaced by `gui` with `GuiRenderPipelineVariant#MOJANG_LOGO`
         - `BLIT_DEPTH_DURING_DEPTH_BOUNDS` is removed
         - `BLIT_SKY` - Pipeline for drawing the sky to the screen.
         - `requiredPipelines`, `optionalPipelines` are removed
-        - `dynamicPipelinesToPrecompile` - Returns the precompiled list of pipelines dynamically constructed based on the variant values.
-        - `staticPipelinesToPrecompile` - Returns the precompiled list of pipelines with associated static constants.
+        - `dynamicPipelinesToPrecompile` - Returns the precompiled list of pipeline keys for the dynamically constructed pipelines based on the variant values.
+        - `staticPipelinesToPrecompile` - Returns the precompiled list of pipeline keys with associated static constant pipelines.
         - `dynamicPipeline` - Compiles the pipeline using a suppplier and caches the result based on its given parameters.
         - `terrain`, `$TerrainParameters` - Creates a `RenderPipeline` for the terrain with the given parameters.
         - `block`, `$BlockParameters` - Creates a `RenderPipeline` for a block with the given parameters.
@@ -794,13 +882,14 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `particle`, `$ParticleParameters` - Creates a `RenderPipeline` for particles with the given parameters.
         - `sky`, `$SkyParameters` - Creates a `RenderPipeline` for the sky elements with the given parameters.
         - `blitClouds` - Creates a `RenderPipeline` for drawing the clouds to the mains screen with the given parameters.
+        - `gui`, `$GuiParameters` - Creates a `RenderPipeline` for the GUI elements with the given parameters.
         - `$DynamicPipelineKey` - A key used to represent a cached, constructed `RenderPipeline`.
     - `ShaderManager`
         - `MAX_LOG_LENGTH` is removed
         - `$PipelineCompilationContext` - The context for how pipelines should be compiled.
     - `SkyRenderer` no longer takes in the `RenderTarget`
         - `prepare` - Sets up the buffer for rendering the sky state.
-        - `render` no longer takes in the `GpuBufferSlice` for the fog, instead taking in the `RenderPass`, fog color `Vector4f`, and a `boolean` for whether the it should render with a depth attachment
+        - `render` no longer takes in the `GpuBufferSlice` for the fog, instead taking in the `RenderPass` and fog color `Vector4f`
         - `$SkyElement` - The element being rendered in the sky.
     - `WeatherEffectRenderer#render`, `renderOit` combined into `render`, now taking a nullable `OitStage`
     - `WorldBorderRenderer#render`, `renderOit` combined into `render`, now taking a nullable `OitStage`
@@ -848,14 +937,20 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
 - `net.minecraft.client.renderer.fog`
     - `FogData#shouldCreateBossFog` - Whether boss fog should be created.
     - `FogRenderer#setupFog` now takes in a `boolean` for whether boss fog should be created
+- `net.minecraft.client.renderer.item.ItemModels#bootstrap` now takes in the client `Registry`, returning the last registered entry
+- `net.minecraft.client.renderer.item.properties.conditional.ConditionalItemModelProperties#bootstrap` now takes in the client `Registry`, returning the last registered entry
+- `net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperties#bootstrap` now takes in the client `Registry`, returning the last registered entry
+- `net.minecraft.client.renderer.item.properties.select.SelectItemModelProperties#bootstrap` now takes in the client `Registry`, returning the last registered entry
 - `net.minecraft.client.renderer.oit`
     - `OitPipelineSet` is removed
         - This is replaced by `RenderPipelines#dynamicPipeline`, which caches the pipelines lazily
     - `OitRenderPassProvider#createRenderPass` now takes in a `boolean` for whether the targets should be cleared after each render call
+    - `OitStage#subpass` - The layout subpass for the associated stage.
 - `net.minecraft.client.renderer.pipeline.variant`
     - `BlockRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering blocks.
     - `DebugPrimitiveRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering debug primitive topology.
     - `EntityRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering entities.
+    - `GuiRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering GUIs.
     - `ItemRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering items.
     - `LineRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering lines.
     - `ParticleRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering particles.
@@ -871,6 +966,12 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `$Builder#setOitPipelines` is removed, replaced by the function provided in `RenderSetup#builder`
     - `RenderType#pipeline` is removed
     - `RenderTypes#SECONDARY_BLOCK_OUTLINE`, `secondaryBlockOutline` replaced by `LINES`, `lines`
+- `net.minecraft.client.renderer.special.SpecialModelRenderers#bootstrap` now takes in the client `Registry`, returning the last registered entry
+- `net.minecraft.client.renderer.state.gui`
+    - `BlitRenderState` now takes in the `GuiPipeline` instead of a `RenderPipeline`
+    - `ColoredRectangleRenderState` now takes in the `GuiPipeline` instead of a `RenderPipeline`
+    - `GuiElementRenderState#pipeline` now returns a `GuiPipeline` instead of a `RenderPipeline`
+    - `TiledBlitRenderState` now takes in the `GuiPipeline` instead of a `RenderPipeline`
 - `net.minecraft.client.renderer.state.level.SkyRenderState#shouldRenderDarkDisc` split into `hasSkyOccluder`
     - `occluderStartAngle`, `occluderEndAngle` represent the specific fog angles that were originally hardcoded by the dark disc
 - `net.minecraft.client.renderer.texture`
@@ -900,6 +1001,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `TextureProviderMipped2d` - A provider for a mipped 2d texture.
     - `TextureResources` - The loaded resources used to render the texture.
     - `TickableTexture` is removed, replaced by `AtlasManager#tick`
+- `net.minecraft.client.renderer.texture.atlas.SpriteSources#bootstrap` now takes in the client `Registry`, returning the last registered entry
 - `net.minecraft.client.resources.model.sprite.AtlasManager`
     - `tick` - Ticks the animations in the atlas.
     - `dumpAllSprites` - Dumps all sprites to the provided directory.
@@ -945,14 +1047,18 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `BuiltinRegistryBuilder` - A builder for creating a registry set.
     - `BuiltInRegistries`, `Registries#RULE_TEST_TYPE` is now a registry of `MapCodec`s instead of `RuleTestType`s
     - `Registries#BLOCK_SOUND_SET` - Registry key for the `BlockSoundSet` world datapack registry.
-- `net.minecraft.data.BlockFamilies#PACKED_ICE`, `PACKED_ICE_BRICKS` - Families for the packed ice variants.
+- `net.minecraft.data.BlockFamilies`
+    - `PACKED_ICE`, `PACKED_ICE_BRICKS` - Families for the packed ice variants.
+    - `SNOW_BLOCK`, `SNOW_BRICKS` - Families for the snow variants.
 - `net.minecraft.data.tags.BlockSoundSetTagsProvider` - Tag provider for block sound sets.
 - `net.minecraft.data.worldgen.BiomeDefaultFeatures`
-    - `addDefaultUndergroundVariety` now takes in `boolean`s for if it has glow lichen or dirt and granite
     - `addIceCaveOres`, `addIceCaveUndergroundVariety`, `addIceCavesFeatures` - Features for the ice caves.
 - `net.minecraft.data.worldgen.biome.OverworldBiomes#iceCaves` - Ice cave biome.
 - `net.minecraft.gizmos`
+    - `CircleGizmo` now takes in the plane the circle should be drawn along
+        - `$Plane` - The plane the circle is drawn on.
     - `GizmoProperties#withEntityHitboxes` - Whether the gizmo should be rendered when the debug entity hitboxes are on.
+    - `Gizmos#circle` now has an overload that specifies the `CircleGizmo$Plane`
     - `SimpleGizmoCollector$GizmoInstance#isWithEntityHitboxes` - If the gizmo should be rendered when the debug entity hitboxes are on.
 - `net.minecraft.nbt`
     - `SnbtGrammar#escapeControlCharacters` -> `StringTag#escapeControlCharacters`
@@ -977,6 +1083,21 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
 - `net.minecraft.network.codec`
     - `ByteBufCodecs#idMapper` replaced by `enumCodec`, `sparseEnumCodec`
     - `EnumStreamCodec` - A network codec that syncs an enum.
+- `net.minecraft.network.chat`
+    - `Component`
+        - `STRING_SIZE_LIMIT` - The maximum size of a string produced by a component.
+        - `getString(int)` -> `FormattedText#getString`
+        - `toFlatList` is removed
+        - `contains` is removed
+    - `ComponentContents#visit` -> `visitUnbounded`
+    - `FormattedText`
+        - `DEFAULT_MAX_ITERATION` - The maximum number of iterations that can be performed when visiting some formatted text.
+        - `visit` -> `visitUnbounded`
+            - `visit` now can specify a teriminator indicating how many pieces of content to go through
+        - `visitWithoutResult` - Visits the elements in the text, ignoring whether a terminator was provided.
+        - `getString` now takes in an `int` limit
+        - `$ContentConsumer#bounded` - Creates a consumer that terminates with the given terminator after viewing the given number of content pieces.
+        - `$StyledContentConsumer#bounded` - Creates a consumer that terminates with the given terminator after viewing the given number of content pieces.
 - `net.minecraft.network.protocol.PacketUtils#ensureRunningOnSameThread` generic must also be a subtype of `PacketProcessor$Handler`
 - `net.minecraft.network.protocol.common`
     - `ClientboundTransferPacket` now takes in a map of query properties
@@ -1031,11 +1152,13 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
 - `net.minecraft.server.dialog.DialogAction#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
 - `net.minecraft.server.jsonrpc.HandshakeTimeoutHandler` - An inbound channel adapter that enforces a timeout for the communication handshake.
 - `net.minecraft.server.level`
+    - `ChunkMap#sendEntityChanges`, `$TrackedEntity#sendChanges` - Sends the changes of the tracked entities in the chunk.
     - `ChunkTrackingView#containsChunkAround` - Whether it's tracking one chunk in the radius around the provided chunk XZ.
     - `ParticleStatus#STREAM_CODEC` is now an `EnumStreamCodec`
     - `ServerLevel` no longer takes in the `long` biome zoom seed
         - `uncachedBiomeResolver` is removed
         - `getEntityManager` - The section entity manager.
+    - `ServerPlayer#fallDamageResettingHack` - A workaround for reseting the player's fall distance for a client controlled entity.
 - `net.minecraft.server.network`
     - `ClientDebugInfo` - A holder for the debug information sent from the client.
     - `CommonListenerCookie` now takes in the `ClientDebugInfo`
@@ -1084,6 +1207,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `FreezingMobEffect` - A mob effect that freezes an entity for one tick.
     - `MobEffectIds` - The identifiers of the vanilla mob effects.
 - `net.minecraft.world.entity`
+    - `AgeableMob#canBeABaby` is now `public` from `protected`
     - `Entity`
         - `WATER_FLOW_SCALE` -> `WaterFluid#FLOW_SCALE`, now `public` from `private`
         - `fluidInteraction` is now `protected` from `private`
@@ -1093,11 +1217,20 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `playSound` now has an overload that takes in a `Holder`-wrapped sound
         - `onEnterFluid` - What to do when the entity first enters the fluid.
         - `lerpPositionAndRotationStep` is removed
+        - `wasEyeInWater` replaced by `isEyeInFluid`
+        - `onInsideBlock` now takes in a `BooleanSupplier` for if the center of the entity is inside the block
+        - `doCheckFallDamage` -> `updateFallDistanceAndCheckFallDamageForClientControlledEntity`, now taking in a `Vec3` instead of `double`s for the movement vectors
+        - `checkFallDamage` no longer takes in the `double` for the Y movement vector
+        - `isInSwimmableLiquid` - Whether the entity is in a swimmable liquid.
     - `EntityFluidInteraction` no longer takes in any arguments
         - `applyCurrentTo` now only takes in the `Entity` to apply to
         - `forEnteredFluids` - Applies the consumer to all fluids the entity has entered.
         - `getFluidsToJumpIn` - Returns the fluids that can be jumped in given the provided threshold.
         - `getDrag` - Computes the fluid drag on the entity.
+        - `isInFluid` now has an overload that can either take in nothing or a fluid `ResourceKey`
+        - `isEyeInFluid` now has an overload that can take in a fluid `ResourceKey`
+        - `getFallDistanceMultiplier` - How much to multiply the entity's fall distance by.
+        - `visitedFluidDuringMovement` - Sets that the entity touched the given fluid while moving.
         - `$CurrentAccumulator#applyTo` replaced by `getImpulse`, returning the `Vec3` to apply to the entity's velocity
         - `$Tracker#getOrCreateCurrentAccumulator`, `getCurrentAccumulator` - Handles getting the current accumulator for the fluid.
     - `EquipmentSlot#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
@@ -1122,7 +1255,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `BY_ID` is removed, replaced by `EnumStreamCodec#byId`
         - `getId` - The identifier of the type.
     - `Saddleable` - An interface that marks an entity can have a saddle put on it.
-    - `SulfurCubeArchetype`
+    - `SulfurCubeArchetype` now takes in a list of conditional `EnchantmentLocationBasedEffect`s to apply to the blocks at the sulfur cube's position
         - `DEFAULT_KNOCKBACK_MODIFIERS`, `DEFAULT_SOUND_SETTINGS` are now `final`
         - `$SoundSettings#hitSound`, `pushSound` are now `Optional`-wrapped
 - `net.minecraft.world.entity.ai.attributes.AttributeModifier$Operation#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
@@ -1224,6 +1357,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `FireChargeItem#playSound` is now `public` and static
     - `FlintAndSteelItem#playSound` - Plays the flint and steel use sound.
     - `IceBallItem` - The ice ball item.
+    - `Item$Properties`
+        - `itemIdOrThrow` is now deprecated
+        - `effectiveDescriptionId`, `effectiveModel` are removed
     - `JukeboxSongPlayer` now takes in a `BooleanSupplier` for whether the spawned particles should be placed one block higher than normal.
     - `PlaceOnWaterBlockItem` -> `PlaceOnFluidBlockItem`
     - `SolidBucketItem` now takes in a `Holder`-wrapped `SoundEvent` instead of the raw value
@@ -1242,8 +1378,10 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `DEFAULT_COLOR_TINTS`, `defaultFireworkTint` - Handles the firework color collection for a dye.
         - `$Shape#byId` is removed
     - `MapPostProcessing#ID_MAP` is removed
+- `net.minecraft.world.item.enchantment.EnchantmentEffectComponents#validatedListCodec` is now `public` from `private`
 - `net.minecraft.world.item.enchantment.effects.ExplodeEffect#smallParticle`, `largeParticle`, `sound` are now `Optional`-wrapped
 - `net.minecraft.world.level`
+    - `ClipContext$Block#FALLDAMAGE_RESETTING` replaced by `ServerPlayer#fallDamageResettingHack`
     - `CollisionGetter`
         - `noCollision` now has overloads that takes in the `double` XZ position instead of the nullable `Entity`
         - `noBorderCollision` now has overloads that takes in the `double` XZ position instead of the nullable `Entity`
@@ -1323,6 +1461,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `canSpreadTo` - Whether the mushroom can spread to the given position.
         - `canSpread` is now `public` and `static` from `private`
         - `canSupportCenter` - Whether the block position can support the center of the mushroom.
+    - `NoteBlock#DEFAULT_INSTRUMENT` - The default instrument the noteblock should use.
     - `RedStoneOreBlock` now extends `DropExperienceBlock`
         - The constructor now takes in an `IntProvider` for the XP range
     - `Rotation#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
@@ -1360,6 +1499,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `TestInstanceBlockEntity$Status#byIndex` is removed
 - `net.minecraft.world.level.block.sounds`
     - `AmbientIceBlockSoundsPlayer` - The ambient sounds to play around ice blocks.
+    - `AmbientIceCrystalBlockSoundsPlayer` - The ambient sounds to play around ice crystals.
     - `AmbientLeavesBlockSoundPlayer`
         - `ambientSound` is now `Optional`-wrapped
         - `noAmbientSound` is removed
@@ -1459,9 +1599,12 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `volumeWithBlocks` - Returns the `DensityVolume` of the volume's block position.
     - `NoiseGeneratorSettings` no longer takes in the default `BlockState`
     - `NoiseRouter#rewrite` - Rewrites the density functions and returns the new router.
-    - `RandomState`
-        - `create` no longer takes in the default `BlockState`
+    - `RandomState` is now `public` from `private`, taking in a `VerticalAnchor$Context` instead of an `int` sea level
+        - `create` split into `createForTesting`, `createForGenerator`
+            - No longer takes in the default `BlockState`
+            - `createForGenerator` now takes in the `ChunkGenerator` and `LevelHeightAccessor` insteead of the legacy random `boolean`, `int` sea level, and the `NoiseRouter`
         - `surfaceSystem` -> `materialSystem`
+        - `verticalAnchors` - The context containing the world height values.
     - `SurfaceExtensions` - Extensions for specific surface noises.
     - `VerticalAnchor` is now a `record` from an `interface`
         - The constructor takes in a `$Type` and an `int` offset
@@ -1488,7 +1631,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `DensityFunction`
         - `idShortString` - Returns the the short string identifier for the provided holder.
         - `getDebugName` - Returns the identifier of the density function type.
-        - `$CompileContext#upscalerCache` - The cache containing the upscaler for the associated parameters.
+        - `$CompileContext`
+            - `upscalerCache` - The cache containing the upscaler for the associated parameters.
+            - `verticalAnchors` - The context containing the world height values.
     - `DensityFunctions`
         - `interpolated` replaced with `linearUpscale`
         - `nearestNeighborUpscale` - Samples the input function and then upscales using the nearest neighbor algorithm.
@@ -1496,12 +1641,19 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `cubicUpscale` - Samples the input function and then upscales using cubic interpolation.
         - `cubicBSplineUpscale` - Samples the input function and then upscales using a basis spline with third-order polynomials.
         - `upscale` - Samples the input function and then upscales along the axes using the given mode algorithm(s).
+        - `yClampedGradient` now has an overload that can take in `VerticalAnchor`s for the to and from Y positions
+        - `domainWarp` - Samples the input function using an offset to the sampled coordinate.
     - `DensityVolume`
         - `fitsOnGrid` - Whether the given XYZ steps are an integer point on the grid.
         - `strideX`, `strideY`, `strideZ` - How far each step in the given direction goes.
     - `SamplerContext#clearCaches`, `$CacheCell#clear` - Clears the cache cells by closing the buffer.
     - `TracyProfiledFunction` - A density function that profiled by the tracy client.
+- `net.minecraft.world.level.levelgen.densityfunction.generator.GradientFunction` now takes in `$Coordinate`s instead of `int`s for the to and from coordinate
+    - `$Coordinate` - An interface that defines a coordinate location given some context.
+        - `$Absolute` - An absolute location.
+        - `$YAnchor` - A location relative to the vertical anchor context.
 - `net.minecraft.world.level.levelgen.densityfunction.op`
+    - `DomainWarpFunction` - A density function that samples the input function with an offset to the sampled coordinate.
     - `InterpolatedFunction` replaced by `UpscaleFunction`, not one-to-one
     - `SplineFunction$Sampler` now takes in a `CubicSpline$Multipoint` instead of a `CubicSpline`
 - `net.minecraft.world.level.levelgen.densityfunction.op.upscale`
@@ -1524,40 +1676,19 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `$BaseBlockTransformer` - How the base block the speleothem is attached to changes.
 - `net.minecraft.world.level.levelgen.feature.trunkplacers.StraightTrunkPlacer` now has an overload that takes in an `IntProvider` for the trunk width
 - `net.minecraft.world.level.levelgen.material`
-    - `EmptyFluid` is now `protected`, taking in the `Fluid$Properties`
-    - `FlowingFluid` is now `protected`, taking in the `Fluid$Properties`
-        - `FALLING` replaced by `SOURCE`, not one-to-one
-        - `getFlowing` methods have been combined into a single `getFlowing` method taking in an `int` amount, returning a `FluidState`
-        - `getSource` methods have been combined into a single `getSource` method that returns a `FluidState`
-    - `Fluid` now takes in the `Fluid$Properties`
-        - `makeDefaultState` - The default state of the fluid.
-        - `canBeReplacedWith` now takes in a `FluidState` instead of a `Fluid`
-        - `isFalling` - Whether the fluid is currently falling (i.e., not source with the full fluid amount).
-        - `isSame`, `is` are removed
-        - `getBucket` now returns a `ResourceKey` of the `Item` instead of the item itself
-        - `getFlowScale` - Returns the scalar applied to the flow rate of the fluid.
-        - `getExplosionResistance` is no longer abstract
-        - `getDrag` - Returns the drag an entity experiences when moving through the fluid.
-        - `$Properties` - The basic properties all fluids can have.
-    - `FluidIds`, `Fluids#FLOWING_WATER`, `FLOWING_LAVA` are removed
-    - `FluidState`
-        - `isSourceOfType` now has an overload that takes in a `TagKey`
-        - `isFalling` - Whether the fluid is currently falling (i.e., not source with the full fluid amount).
-        - `canBeReplacedWith` now takes in a `FluidState` instead of a `Fluid`
-    - `LavaFluid` is no longer abstract, now taking in the `Fluid$Properties`
-        - `$Flowing`, `$Source` are removed
-    - `MaterialRuleContext` constructor is now `public` from package-private, taking in the `BiomeResolver` instead of a function for the biome getter
+    - `MaterialRuleContext` constructor is now `public` from package-private, taking in the `BiomeResolver` instead of a function for the biome getter and no longer taking in the `VerticalAnchor$Context`
         - `updateXZ`, `updateY` are now `public` from package-private
     - `MaterialSystem` no longer takes in the default `BlockState`
         - `topMaterial` is removed
         - `surfaceExtensions` - The extensions to the surface terrain.
-    - `WaterFluid` is no longer abstract, now taking in the `Fluid$Properties`
-        - `$Flowing`, `$Source` are removed
 - `net.minecraft.world.level.levelgen.placement`
     - `PlacementContext` is now a `record`, no longer extending `WorldGenerationContext`
         - The constructor now takes in the `VerticalAnchor$Context`
     - `PlacementModifier#modifyXzDomain` - Specifies the domain of the potential placement locations.
 - `net.minecraft.world.level.levelgen.structure`
+    - `BoundingBox`
+        - `forAllTopCorners` - A consumer taking in the top four corners of the box.
+        - `forAllBottomCorners` - A consumer taking in the bottom four corners of the box.
     - `Structure#generate` no longer takes in the `int` references
     - `StructureCheck#loadStructures` -> `SerializableChunkData$StructureData#parseStructureStartsWithReferenceCount`, not one-to-one
     - `StructureSet#tryGenerateStartInChunk` - Attempts to generate the structure start in the given chunk, returning teh `StructureStart` if successful, or `null` on failure.
@@ -1573,7 +1704,17 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `StructurePiecesBuilder#build` -> `buildOrThrow`
         - `build` still exists, returning `null` if no pieces are found
     - `StructurePieceSerializationContext` no longer takes in the `ResourceManager`
+- `net.minecraft.world.level.levelgen.structure.pools`
+    - `FeaturePoolElement` now takes in an optional `CornerConstraint`
+    - `LegacySinglePoolElement` now takes in an optional `CornerConstraint`
+    - `ListPoolElement` now takes in an optional `CornerConstraint`
+    - `SinglePoolElement` now takes in an optional `CornerConstraint`
+    - `StructurePoolElement` now takes in an optional `CornerConstraint`
+        - `cornerConstraintCodec` - The codec for an optional corner constraint.
+        - `getCornerConstraint` - Returns the corner constraint of the pool element.
 - `net.minecraft.world.level.levelgen.structure.templatesystem`
+    - `CornerConstraint` - A check to validate whether the corner of some structure bounding box can be present as the designated location.
+    - `CornersToCheck` - What corners to check when validating the constraint.
     - All `RuleTest` implementations are now `record`s instead of `class`es
     - `RuleTest` is now an `interface` instead of an abstract `class`
         - `getType` replaced by `codec`, now a `MapCodec` instead of a `RuleTestType`, `public` instead of `protected`
@@ -1593,6 +1734,33 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `getOrCreate` replaced by `getOrEmpty`
             - No longer creates a new template if not present, instead returns an empty template
         - `store` - Stores the template into the structure repository.
+- `net.minecraft.world.level.material`
+    - `EmptyFluid` is now `protected`, taking in the `Fluid$Properties`
+    - `FlowingFluid` is now `protected`, taking in the `Fluid$Properties`
+        - `FALLING` replaced by `SOURCE`, not one-to-one
+        - `getFlowing` methods have been combined into a single `getFlowing` method taking in an `int` amount, returning a `FluidState`
+        - `getSource` methods have been combined into a single `getSource` method that returns a `FluidState`
+    - `Fluid` now takes in the `Fluid$Properties`
+        - `makeDefaultState` - The default state of the fluid.
+        - `canBeReplacedWith` now takes in a `FluidState` instead of a `Fluid`
+        - `isFalling` - Whether the fluid is currently falling (i.e., not source with the full fluid amount).
+        - `isSame`, `is` are removed
+        - `getBucket` now returns a `ResourceKey` of the `Item` instead of the item itself
+        - `getFlowScale` - Returns the scalar applied to the flow rate of the fluid.
+        - `getExplosionResistance` is no longer abstract
+        - `getDrag` - Returns the drag an entity experiences when moving through the fluid.
+        - `getFallDistanceMultiplier` - How much to multiply the fall distance by when moving vertically in the fluid.
+        - `getFogType` - The type of fog that should be displayed while the camera's view is within the fluid.
+        - `$Properties` - The basic properties all fluids can have.
+    - `FluidIds`, `Fluids#FLOWING_WATER`, `FLOWING_LAVA` are removed
+    - `FluidState`
+        - `isSourceOfType` now has an overload that takes in a `TagKey`
+        - `isFalling` - Whether the fluid is currently falling (i.e., not source with the full fluid amount).
+        - `canBeReplacedWith` now takes in a `FluidState` instead of a `Fluid`
+    - `LavaFluid` is no longer abstract, now taking in the `Fluid$Properties`
+        - `$Flowing`, `$Source` are removed
+    - `WaterFluid` is no longer abstract, now taking in the `Fluid$Properties`
+        - `$Flowing`, `$Source` are removed
 - `net.minecraft.world.level.pathfinder.PathType`
     - `TRAPDOOR` -> `DROP_DOWN`
     - `STICKY_HONEY` -> `STICKY`
