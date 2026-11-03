@@ -40,8 +40,6 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `ignores_poison_and_regen` split into `immune_to_poison`, `immune_to_regeneration`
     - `immune_to_weakness`
     - `immune_to_wither`
-    - `swimming`
-    - `flying`
 - `minecraft:fluid`
     - `water`, `lava` marked as deprecated
     - `swimmable`
@@ -87,11 +85,6 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `isMultidrawIndirectAvailable` - Whether multidraw indirect calls are available to use for the GPU device.
         - `getCompiledPipelineNullable`, `getCompiledPipeline` now take in the `RenderPassLayout$Subpass`
     - `ScissorState` -> `com.mojang.renderpearl.util.ScissorState`
-- `com.mojang.checker`
-    - `AllowMutableValue` - (Guess as source not provided, so unused) An annotation that marks a field can hold a mutable value.
-    - `PackagePrivate` - (Guess as source not provided, so unused) An annotation that marks some type as having package-private access.
-- `com.mojang.checker.dispatch.ThisTypeInVar` - (Guess as source not provided, so unused) An annotation that marks a method that has access to the `this` instance field.
-- `com.mojang.checker.dispatch.serialization.RequiredNamedFields` - (Guess as source not provided, so unused) An annotation that marks some type as to require named fields for proper serialization.
 - `com.mojang.realmsclient.gui.screens.AbstractRealmsCodeScreen#MENU_LIST_BACKGROUND` -> `Screen#MENU_LIST_BACKGROUND`
 - `com.mojang.renderpearl.api.commands`
     - `CommandEncoder`
@@ -100,12 +93,14 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `copyTextureToBuffer` no longer takes in a `Runnable` callback
         - `createRenderPass` now takes in a `RenderPassLayout`
             - There is also an overload that takes in the `RenderPassLayout` along with some `GpuTextureView` attachments
+        - `clearStencilTexture` - Clears the stencil of the provided depth `GpuTexture` with the given `byte` value.
     - `RenderPass`
         - `MAX_VERTEX_BUFFERS` -> `CompiledRenderPipeline$CreateInfo#MAX_VERTEX_BUFFERS`, now eight from sixteen
         - `layout` - The layout used by the pass.
         - `activeSubpass` - Returns the current subpass of the layout drawing.
         - `nextSubpass` - Sets up the next subpass to draw.
         - `setUniform` now has an overload that only takes in the `String` name and `GpuTextureView`
+        - `setViewport` - Sets the viewport of the window to render within.
         - `$RenderArea` now has an overload that only takes in the `GpuTextureView`
     - `RenderPassDescriptor` now takes in a `RenderPassLayout` and a list of `$Attachment`s instead of list of color `$Attachment`s and the depth `$Attachment`
         - `builder` now takes in a `RenderPassLayout`
@@ -130,6 +125,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `GpuSurface#isDXGI` - Whether the surface uses the DirectX Graphics Interface (DXGI).
 - `com.mojang.renderpearl.api.pipeline`
     - `ColorTargetState#format` replaced by `RenderPassLayout#attachmentFormats`
+    - `DepthStencilState` can now take in a `StencilTest` that indicates how the stencil should behave when enabled
     - `RenderPassLayout` - A layout defining the attachments (e.g., color, depth, stencil) and subpasses used by a `RenderPass`.
     - `RenderPipeline` -> `com.mojang.blaze3d.pipeline.RenderPipeline`
         - The constructor no longer takes in the `int` sort key
@@ -141,6 +137,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `byLocation` is removed
         - `idConverter` is removed, replaced by `getExtension`
         - `getExtension` - Returns the extension of the shader type.
+    - `StencilTest` - How the stencil should behave for front and back-facing polygons when testing and modifying each pixel.
     - `UniformType$INPUT_ATTACHMENT` - A uniform type representing some input attachment (e.g., color, depth, stencil). 
 - `com.mojang.renderpearl.api.vertex`
     - `VertexFormat` -> `com.mojang.blaze3d.vertex.VertexFormat`
@@ -154,9 +151,12 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `clearColorAndDepthTextures(GpuTexture, Vector4fc, GpuTexture, double, int, int, int, int, int)` is removed
         - `copyTextureToBuffer(GpuTexture, GpuBuffer, long, Runnable, int)` is removed
         - `copyTextureToBuffer` no longer takes in a `Runnable` callback
+        - `clearStencilTexture` - Clears the stencil of the provided depth `GpuTexture` with the given `byte` value.
     - `GpuDeviceBackend#createSurface` now takes in a `boolean` for whether the DXGI surface should be used as the intermediate library.
     - `GpuSurfaceBackend#isDXGI` - Whether the surface uses the DirectX Graphics Interface (DXGI).
-    - `RenderPassBackend#nextSubpass` - Sets up the next subpass to draw.
+    - `RenderPassBackend`
+        - `nextSubpass` - Sets up the next subpass to draw.
+        - `setViewport` - Sets the viewport of the window to render within.
     - `SpvModule` -> `.renderpearl.api.pipeline.SpvModule`
         - `name` - The name of the shader.
         - `entryPoint` - The name of the starting method (`PipelineBuilder` hardcodes this to "main").
@@ -167,12 +167,15 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `DirectStateAccess` now takes in the `GlStateManager`
         - `stateManager` - The manager for OpenGL's current state.
         - `create` now takes in the `GlStateManager`
+        - `bindFrameBufferTextures` now takes in an `int` for the stencil handle and an optional `int` for the mip level of the stencil texture (otherwise uses the color mip level)
         - `$Core`, `$Emulated` now take in the `GlStateManager`
+    - `FrameBufferAttachment#getFormat` - The format of the associated attachment data.
     - `FrameBufferCache` now takes in the `GlStateManager`
     - `GlBuffer` class is now package-private from `public`
         - The constructor now takes in the `GlDevice`
         - `$Direct` is now package-private from `public`
             - The constructor now takes in the `GlDevice`
+    - `GlConst#toGl` now has an overload that takes in a `StencilTest$Op` to convert to its associated OpenGL identifier
     - `GlCommandEncoder`
         - `awaitSubmit` is now package-private from `public`
         - `beginSubpass` - Draws the subpass to the associated framebuffer.
@@ -227,6 +230,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `D3D12GpuSurface` - The surface implementation for Direct3D 12.
     - `DescriptorPool` - Maintains a pool of descriptors, analogous to VkDescriptorPool.
     - `RenderPassCache` - A cache for getting or creating render passes.
+    - `VulkanConst#toVk` now has an overload that takes in a `StencilTest$Op` to convert to its associated Vulkan identifier
     - `VulkanDevice#renderpassCache` - A cache for render passes
     - `VulkanFeatureSets`
         - `DYNAMIC_RENDERING_FEATURES_STRUCT` is removed
@@ -298,15 +302,26 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `IS_RUNNING_IN_IDE` -> `DevUtil#IS_RUNNING_IN_IDE`
         - `ILLEGAL_FILE_CHARACTERS` -> `FileUtil#ILLEGAL_FILE_CHARACTERS`
     - `SystemReport#setVersionDetails` - Sets the version information of the game.
-- `net.minecraft.advancements.predicate.StatePropertiesPredicate`
-    - `EMPTY` - An empty properties predicate that always returns true.
-    - `$Builder#build` now returns the raw `StatePropertiesPredicate` instead of an optional-wrapped value.
+- `net.minecraft.advancements.predicate`
+    - `ItemPredicate$Builder#of` now has an overload that takes in a `HolderSet<Item>`
+    - `EntityEquipmentPredicate` now takes in an optional `ItemPredicate` for the saddle an entity has on
+        - `$Builder#saddle` - Tests the item in `EquipmentSlot#SADDLE`
+    - `StatePropertiesPredicate`
+        - `EMPTY` - An empty properties predicate that always returns true.
+        - `$Builder#build` now returns the raw `StatePropertiesPredicate` instead of an optional-wrapped value.
 - `net.minecraft.client`
     - `Camera`
         - `getFogType` - Gets the fog type occluding the camera view.
         - `getFluidInCamera` -> `calculateFogType`, now `private` from `public`
+    - `InputType#KEYBOARD_SELECTION` - For when an element was selected during arrow key navigation (i.e., when the focus is not on an input captured element).
     - `Minecraft#localProfileResolver` - Gets the resolver that retrieves information from the client instance.
-    - `MouseHandler#refreshMouseState` - Refreshes the mouse location when grabbed based on the window size.
+    - `MouseHandler`
+        - `refreshMouseState` - Refreshes the mouse location when grabbed based on the window size.
+        - `onDrop` no longer takes in the `long` window handle
+        - `resetInputTypeAnchor` - Resets the input anchor coordinates to the XY mouse position.
+        - `onInputTypeChanged` - Handles when the last input type changes.
+        - `isLeftPressed`, `isMiddlePressed`, `isRightPressed` are removed
+        - `xpos`, `ypos` are removed
     - `OptionInstance`
         - `$AltEnum` now takes in a function for a `$ButtonFactory` instead of a `$CycleableValueSet$ValueSetter`
         - `$ButtonFactory` - A factory to create a button widget for some option.
@@ -343,6 +358,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `createIcicle` - Creates the model for the icicle.
     - `createFrostedIce` -> `createCrackingIce`, now taking in the associated `Block`
     - `createBrittleIce` - Creates the model for brittle ice.
+    - `createSmoothStoneSlab` replaced by `createDoubleSlab`, taking in the base and slab `Block` variants
 - `net.minecraft.client.data.models.model`
     - `ModelTemplates`
         - `ICICLE`, `ICICLE_BASE` - Templates for the icicle block.
@@ -357,16 +373,23 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `extractWithoutMouse` - Runs some runnable with the mouse surpressed, typically for extraction.
         - `partialTicks` - The partial tick of the game.
         - `extractDeferredElements` no longer takes any arguments
+        - `setTooltipForNextFrame` now has an overload that can take in the `ClientTooltipPositioner` and a `boolean` for whether to add extra new line after the first line
     - `GuiPipeline` - A wrapped `RenderPipeline` used for rendering within a GUI.
     - `Hud` now implements `Renderable` and `Updatable`
         - `extractRenderState` no longer takes in the `DeltaTracker`
 - `net.minecraft.client.gui.components`
     - `AbstractButton#extractContents` no longer takes in the `int` mouse XY and `float` partial tick
+    - `AbstractContainerWidget`
+        - `allowTabNavigationInside` - Whether tab navigation can be used to navgiate through the container's elements.
+        - `getNarratedChild` - Returns the hovered element on a keyboard narration trigger if present, otherwise the focused element.
     - `AbstractCycleButton` - An abstract class for creating a button that can cycle through some values.
-    - `AbstractScrollArea#extractScrollbar` no longer takes in the `int` mouse XY
+    - `AbstractScrollArea`
+        - `extractScrollbar` no longer takes in the `int` mouse XY
+        - `$ScrollbarSettings#backgroundSprite` is now nullable
     - `AbstractSelectionList` now implements `Updatable`
         - `INWORLD_MENU_LIST_BACKGROUND` -> `Screen#INWORLD_MENU_LIST_BACKGROUND`
         - `extractListItems`, `extractItem` no longer take in the `int` mouse XY and `float` partial tick
+        - `narrateListElementPosition` is removed
         - `$Entry#extractContent` no longer takes in the `int` mouse XY and `float` partial tick
     - `AbstractTextAreaWidget#extractContents` no longer takes in the `int` mouse XY and `float` partial tick
     - `AbstractWidget`
@@ -374,6 +397,10 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `isVisible`, `setVisible` - Handles the visibility of the widget.
         - `extractTooltipForNextRenderPass` no longer takes in the `int` mouse XY
         - `extractWidgetRenderState` no longer takes in the `int` mouse XY and `float` partial tick
+        - `onStopHovering` - Runs when the element is no longer being hovered over.
+        - `isHoveredOrFocused` replaced by `isHighlighted`
+        - `updateTooltipNarration` - Updates the narration of the tooltip.
+        - `areCoordinatesInRectangle` is now `protected` from `private`
     - `BossHealthOverlay` now implements `Renderable`
     - `Button$Builder` now takes in a generic that extends the `Button$Builder`
         - The constructor is now `protected` from `private`
@@ -399,7 +426,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `EditBox`
         - `isVisible`, `setVisible` -> `AbstractWidget#isVisible`, `setVisible`
         - `setMaxWidth` - Sets the maximum width of the edit box.
+        - `setCanChangeValue` - Sets whether the text in the edit box can be changed.
     - `FriendsButton` now extends `SpriteIconButton`
+    - `ItemDisplayWidget#extractTooltip` is removed
     - `LoadingButton` - A button that displays a sprite, displaying a loading icon after press if set.
     - `PlainTextButton` now has an overload that takes in `$CreateNarration`
     - `PlayerFaceWidget` now takes in an `int` border around the widget
@@ -408,7 +437,11 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
             - `extractRenderState` still exists, only taking in the `GuiGraphicsExtractor`
     - `Renderable#extractRenderState` no longer takes in the `int` mouse XY and `float` partial tick
     - `ScaledWidgetSprites` - Widget sprites that are scaled to the provided width and height.
-    - `ScrollableLayout#alignVertically`, `alignVerticallyTop`, `alignVerticallyMiddle`, `alignVerticallyBottom` - Methods for aligning the layout in the Y direction.
+    - `ScrollableLayout` can now take in the `AbstractScrollArea$ScrollbarSettings`, the `int` scrollbar spacing and a nullable `GroupNarration`
+        - `alignVertically`, `alignVerticallyTop`, `alignVerticallyMiddle`, `alignVerticallyBottom` - Methods for aligning the layout in the Y direction.
+        - `setScrollAmount` - Sets the amount the container has been scrolled by.
+        - `setTabGroup` - Sets the tab order of the backing container and its children.
+        - `allowTabNavigationInside` - Whether tab navigation can be used to navgiate through the container's elements.
     - `SpriteIconButton` has been split into `SpriteIconButton` and `LoadingButton`
         - `SpriteIconButton` now extends `LoadingButton`
         - The constructor is now `protected` from `private`
@@ -428,6 +461,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `SpriteIconCycleButton` - A cycle button that cycles through sprites for the values.
     - `SubtitleOverlay` now implements `Renderable`
     - `TabButton` now takes in the label `Component`
+    - `Tooltip`
+        - `createForItem` - Creates a tooltip using the provided list of `Component`s for the given `ItemStack`.
+        - `extraSpaceAfterFirstLine` - Whether an extra new line should be added after the first line.
     - `Updatable` - A render element that can update its data every frame, typically for any data that should updated immediately before extraction, like timing.
 - `net.minecraft.client.gui.components.debug`
     - `DebugColumn` - A column containing the debug contents to display.
@@ -457,6 +493,12 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `getEntry` replaced by `Registry#getValue`
         - `bootstrap` - Registers the vanilla debug screen entries.
     - `DebugScreenEntryList#getStatus`, `isCurrentlyEnabled`, `setStatus`, `toggleStatus`, `getCurrentlyEnabled` now deal with `ResourceKey`s instead of `Identifier`s
+- `net.minecraft.client.gui.components.inventory`
+    - `CrafterSlotWidget` - A widget representing a crafting slot used by the crafting table.
+    - `EnchantmentOptionButton` - A widget representing an enchantment option in the enchanting table.
+    - `IconRadioButton` - A button that displays some icon representation.
+    - `SlotGroup` - A widget reprsenting a group of slots.
+    - `SlotWidget` - A widget representing a container slot.
 - `net.minecraft.client.gui.components.spectator.SpectatorGui` now implements `Renderable`
     - `extractHotbar`, `extractAction` are now `private` from `public`
 - `net.minecraft.client.gui.components.tabs`
@@ -469,6 +511,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `$MenuTabButton` now takes in the label `Component`
             - `renderMenuBackground` -> `extractMenuBackground`
     - `Tab#getTabTitle` is removed
+    - `TabNavigationBar#narrateListElementPosition` is removed
 - `net.minecraft.client.gui.components.toasts.ToastManager` now implements `Renderable`
 - `net.minecraft.client.gui.contextualbar.ContextualBar` now extends `Renderable`
     - `extractBackground`, `extractRenderState` no longer take in the `DeltaTracker`
@@ -481,6 +524,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
 - `net.minecraft.client.gui.layouts.HeaderAndFooterLayout`
     - `CONTENT_MARGIN_TOP` -> `DEFAULT_CONTENT_MARGIN_TOP`, now `public` from `private`
     - `setContentMarginTop` - Sets the top margin for the content.
+- `net.minecraft.client.gui.narration`
+    - `GroupNarration` - A narration element for helping narrate elements within some kind of group (e.g., list, grid).
+    - `NarratableEntry$NarrationPriority#of` - Gets the appropriate narration priority given the element's focused and hovered status.
 - `net.minecraft.client.gui.navigation.ScreenRectangle#expandInAllDirections` - Inflates the rectangle by the specified amount.
 - `net.minecraft.client.gui.screens`
     - `LevelLoadingScreen#extractChunksForRendering` now takes a `boolean` for whether to show where the chunk center is
@@ -575,11 +621,27 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `PresenceStatusWidget` - A widget for some player's presence status.
 - `net.minecraft.client.gui.screens.inventory`
     - `AbstractContainerScreen`
+        - `SLOT_HIGHLIGHT_BACK_SPRITE` -> `SlotWidget#SLOT_HIGHLIGHT_BACK_SPRITE`
+        - `SLOT_HIGHLIGHT_FRONT_SPRITE` -> `SlotWidget#SLOT_HIGHLIGHT_FRONT_SPRITE`
+        - `*INPUT_TAB_GROUP` - Indexes for the group a slot belongs to.
+        - `hoveredSlot` is removed
+        - `quickCraftSlots` is now a set of `SlotWidget`s instead of raw `Slot`s
         - `isQuickCrafting` is now `private` from `protected`
         - `hasClickedOutside` no longer takes in the origin XY `int`s
         - `updateLastQuickMoved` - Sets the last quick moved `ItemStack` using the provided `Slot`.
         - `extractContents` no longer takes in the `int` mouse XY and `float` partial tick
         - `extractCarriedItem`, `extractSlots`, `extractTooltip`, `extractLabels`, `extractSlot` no longer take in the `int` mouse XY
+        - `addItemSlotMouseAction` is removed
+        - `updateSlotWidgets` - Sets the slot widgets to match the menu slots.
+        - `setSlotWidgets` - Sets the slot widgets in the container screen.
+        - `getTabOrderGroup` - Gets the tab group index.
+        - `updateScreenPositions` - Updates the position of the group on the screen.
+        - `extractTooltip` is removed
+        - `getTooltipFromContainerItem` replaced by `Tooltip#createForItem`
+        - `extractSlot` replaced by `SlotWidget#extractRenderState`
+        - `getHoveredSlot` is now `protected` from `private`, taking in nothing and returning the nullable `SlotWidget`
+        - `slotClicked` now takes in a `SlotWidget` instead of a `Slot`
+        - `onMouseClickAction` replaced by `SlotWidget#clickSlot`
     - `AbstractMountInventoryScreen#xMouse`, `yMouse` are removed
     - `AbstractSignEditScreen`
         - `getSignTextScale` replaced by `getSignTextSpacing`, not one-to-one
@@ -595,10 +657,15 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `SignEditScreen#MAGIC_BACKGROUND_SCALE` is now `private` from `public`
 - `net.minecraft.client.gui.screens.options.controls.KeyBindsScreen#updateResetAllButton` - Updates the activeness of the reset all button.
 - `net.minecraft.client.gui.screens.recipebook`
-    -  `GhostSlots#extractTooltip` no longer takes in the `int` mouse XY
-    -  `RecipeBookComponent` now implements `Updatable`
+    - `GhostSlots`
         - `extractTooltip` no longer takes in the `int` mouse XY
-    -  `RecipeBookPage`
+        - `extractRenderState` now takes in the `int` XY render offset
+    - `OverlayRecipeComponent$OverlayCraftingRecipeButton`, `$OverlayRecipeButton`, `$OverlaySmeltingRecipeButton` now take in the `SlotSelectTime`
+    - `RecipeBookComponent` now implements `Updatable`
+        - `extractTooltip` no longer takes in the `int` mouse XY
+        - `slotClicked` now takes in a nullable `SlotWidget` instead of the raw `Slot`
+        - `extractGhostRecipe` now takes in the `int` XY render offset
+    - `RecipeBookPage`
         - `extractRenderState` no longer takes in the `int` mouse XY and `float` partial tick
         - `extractTooltip` no longer takes in the `int` mouse XY
 - `net.minecraft.client.gui.screens.reporting`
@@ -636,6 +703,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `$Page#HIDDEN` -> `MUTED`
 - `net.minecraft.client.input`
     - `InputQuirks#SHIFT_INVERTS_SCROLL_AXIS` is removed
+    - `KeyEvent` now takes in a `boolean` for if the key is being repeated continuously (e.g., held down)
     - `MouseButtonEvent`, `MouseButtonInfo`
         - `isLeftMouse` - If the left mouse button was pressed.
         - `isMiddleMouse` - If the middle (scroll click) mouse button was pressed.
@@ -648,6 +716,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `HumanoidModel#BABY_TRANSFORMER` is removed
 - `net.minecraft.client.model.cow.CowModel#BABY_TRANSFORMER` is removed
 - `net.minecraft.client.model.dolphin.DolphinModel#BABY_TRANSFORMER` is removed
+- `net.minecraft.client.model.geom.builders`
+    - `CubeDefinition#growByFactor` - Grows the cube definitions by the given XYZ scalars, centered on its original position.
+    - `PartDefinition#transformCubes` - Performs a unary operator on the part's cubes.
 - `net.minecraft.client.model.monster.zombie`
     - `BabyFrostbiteModel` - The model for the baby frostbite entity.
     - `DrownedModel#createBodyLayer` -> `HumanoidModel#createBodyLayerWithCustomLeftArmsAndLegs`
@@ -660,7 +731,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
 - `net.minecraft.client.model.object.projectile.ArrowModel#ARROW_SCALE` - Scales the arrow model to 90% its size.
 - `net.minecraft.client.multiplayer`
     - `ClientChunkCache#getMaxChunksCount` - Returns the number of chunks in the cache.
-    - `ClientLevel` no longer takes in the `long` biome zoom seed
+    - `ClientLevel` no longer takes in the `long` biome zoom seed and `boolean` debug flag
         - `getEntityStorage` - Returns the entity section manager.
         - `$ClientLevelData#getHorizonHeight` is removed
 - `net.minecraft.client.multiplayer.chat.report`
@@ -1009,6 +1080,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `RidingEntitySoundInstance`, `RidingMinecartSoundInstance` now take in the `LocalPlayer` instead of the `Player`, and an `int` for the identifier of the riding sound
     - `SimpleSoundInstance` now has an overload that takes in a `Holder<SoundEvent>`
         - `forUI` - Constructs a sound instance for a user interface.
+        - `forPreview` - Constructs a sound instance when previewing sound volumes in the options menu.
     - `SoundEventRegistration#getSubtitle` now returns a `Component` instead of a `String`
     - `SoundInstance`
         - `getOrResolve` replaced by `resolveAndSelectSound`, now returning a `boolean` instead of the `WeighedSoundEvents`
@@ -1022,6 +1094,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `getChannelDebugString` -> `fillChannelDebug`, now taking in a `DebugFact`, no longer returning anything
     - `WeighedSoundEvents` now takes in a `Component` for the subtitle instead of a `String`, and no longer takes in the `Identifier`
     - `Weighted#getSound` is now nullable
+- `net.minecraft.commands.arguments`
+    - `ResourceArgument#getMobEffect` is removed
+    - `TimeArgument#time` can now optionally take in a maximum value
 - `net.minecraft.core`
     - `BlockPos` is no longer annotated with `@Immutable`
         - `horizontalRays` - An iterable returning the `BlockPos`es from the origin stretching along the horizontal plane to the given distance.
@@ -1030,9 +1105,11 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `Registry#holders` - An iterable of the registered holder references.
     - `Vec3i` is no longer annotated with `@Immutable`
 - `net.minecraft.core.component.BlockTransformer$BlockTransformData#sound` is now `Optional`-wrapped
-- `net.minecraft.core.particles.ParticleTypes`
-    - `ITEM_SNOWBALL` is removed
-    - `FREEZING` - Particles emitted by entities affected by the freezing effect.
+- `net.minecraft.core.particles`
+    - `ParticleLimit` is now an enum
+    - `ParticleTypes`
+        - `ITEM_SNOWBALL` is removed
+        - `FREEZING` - Particles emitted by entities affected by the freezing effect.
 - `net.minecraft.core.registries`
     - `BuiltInRegistries`
         - `registerSimple` -> `BuiltinRegistryBuilder#registerSimple`, now `public` from `private`
@@ -1050,10 +1127,19 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
 - `net.minecraft.data.BlockFamilies`
     - `PACKED_ICE`, `PACKED_ICE_BRICKS` - Families for the packed ice variants.
     - `SNOW_BLOCK`, `SNOW_BRICKS` - Families for the snow variants.
-- `net.minecraft.data.tags.BlockSoundSetTagsProvider` - Tag provider for block sound sets.
+    - `CALCITE`, `POLISHED_CALCITE`, `POLISHED_CALCITE_BRICKS` - Families for the calcite variants.
+- `net.minecraft.data.recipes.RecipeProvider`
+    - `trimSmithing` now takes in an `ResourceKey` instead of the `Item` itself for the trim template
+    - `has` now has an overload that takes in a `Holder`-wrapped `Item`
+- `net.minecraft.data.tags`
+    - `BlockItemTagAppender`
+        - `addAll(ColorCollection)` -> `addAll(Group)`
+        - `addAll(WeatheringCopperCollection<ResourceKey<Element>>)` -> `addAllBlockItems(Group<BlockItemId>)`
+    - `BlockSoundSetTagsProvider` - Tag provider for block sound sets.
 - `net.minecraft.data.worldgen.BiomeDefaultFeatures`
     - `addIceCaveOres`, `addIceCaveUndergroundVariety`, `addIceCavesFeatures` - Features for the ice caves.
 - `net.minecraft.data.worldgen.biome.OverworldBiomes#iceCaves` - Ice cave biome.
+- `net.minecraft.gametest.framework.GameTestHelper#setBlock` now has an overload to take in the `int` update flags
 - `net.minecraft.gizmos`
     - `CircleGizmo` now takes in the plane the circle should be drawn along
         - `$Plane` - The plane the circle is drawn on.
@@ -1112,9 +1198,10 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `explosionParticle`, `explosionSound` are now `Optional`-wrapped
         - `playSound` is removed
     - `ClientboundTrackedWaypointPacket$Operation#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
-    - `CommonPlayerSpawnInfo` no longer takes in the `long` seed
+    - `CommonPlayerSpawnInfo` no longer takes in the `long` seed and `boolean` debug flag
     - `ServerboundSignUpdatePacket#MAX_STRING_LENGTH` is now `public` from `private`
     - `ServerPacketListener` is removed
+    - `VecDelta$Stepped` now takes in a `boolean` for whether the position steps should reset the previous step interpolation data
 - `net.minecraft.network.protocol.handshake`
     - `ClientIntent`
         - `STREAM_CODEC` - The network codec.
@@ -1155,7 +1242,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `ChunkMap#sendEntityChanges`, `$TrackedEntity#sendChanges` - Sends the changes of the tracked entities in the chunk.
     - `ChunkTrackingView#containsChunkAround` - Whether it's tracking one chunk in the radius around the provided chunk XZ.
     - `ParticleStatus#STREAM_CODEC` is now an `EnumStreamCodec`
-    - `ServerLevel` no longer takes in the `long` biome zoom seed
+    - `ServerLevel` no longer takes in the `long` biome zoom seed and `boolean` debug flag
         - `uncachedBiomeResolver` is removed
         - `getEntityManager` - The section entity manager.
     - `ServerPlayer#fallDamageResettingHack` - A workaround for reseting the player's fall distance for a client controlled entity.
@@ -1207,7 +1294,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `FreezingMobEffect` - A mob effect that freezes an entity for one tick.
     - `MobEffectIds` - The identifiers of the vanilla mob effects.
 - `net.minecraft.world.entity`
-    - `AgeableMob#canBeABaby` is now `public` from `protected`
+    - `AgeableMob`
+        - `canBeABaby` is now `public` from `protected`
+        - `setAgeLocked` is now `public` from `protected`
     - `Entity`
         - `WATER_FLOW_SCALE` -> `WaterFluid#FLOW_SCALE`, now `public` from `private`
         - `fluidInteraction` is now `protected` from `private`
@@ -1222,6 +1311,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `doCheckFallDamage` -> `updateFallDistanceAndCheckFallDamageForClientControlledEntity`, now taking in a `Vec3` instead of `double`s for the movement vectors
         - `checkFallDamage` no longer takes in the `double` for the Y movement vector
         - `isInSwimmableLiquid` - Whether the entity is in a swimmable liquid.
+        - `setSynchronizedRandomSeed` - Sets the seed for the random source based on the UUID and game time.
     - `EntityFluidInteraction` no longer takes in any arguments
         - `applyCurrentTo` now only takes in the `Entity` to apply to
         - `forEnteredFluids` - Applies the consumer to all fluids the entity has entered.
@@ -1249,16 +1339,32 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `travelFlying` now takes in a `float` for the fluid speed instead of separate `float`s for the water and lava speed
         - `isInShallowFluid` is removed
         - `isInFluidDeeperThan` -> `isFluidDeepEnoughToSwim`, no longer taking in the `double` depth
+        - `healNaturally` - Sets the health of the entity if it can heal naturally.
+        - `canHealNaturally` - If the entity can heal naturally (is alive but not at max health).
+        - `isWearingFreezeImmuneWearables` - If the entity is wearing an item in an armor slot that is immune to freezing (in `minecraft:freeze_immune_wearables` tag).
     - `MobCategory#getDebugAbbreviation` replaced by `getDebugName`
     - `Pose#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
-    - `PositionPath$Type`
-        - `BY_ID` is removed, replaced by `EnumStreamCodec#byId`
-        - `getId` - The identifier of the type.
+    - `PositionPath`
+        - `stepped`, `$Stepped` now takes in a `boolean` for whether the position steps should reset the previous step interpolation data
+        - `$Type`
+            - `BY_ID` is removed, replaced by `EnumStreamCodec#byId`
+            - `getId` - The identifier of the type.
     - `Saddleable` - An interface that marks an entity can have a saddle put on it.
+    - `SteppedInterpolationHandler`
+        - `create` now has an overload that specifies the `int` interpolation steps
+        - `$Step` now takes in an `int` weight instead of a tick offset
     - `SulfurCubeArchetype` now takes in a list of conditional `EnchantmentLocationBasedEffect`s to apply to the blocks at the sulfur cube's position
         - `DEFAULT_KNOCKBACK_MODIFIERS`, `DEFAULT_SOUND_SETTINGS` are now `final`
         - `$SoundSettings#hitSound`, `pushSound` are now `Optional`-wrapped
 - `net.minecraft.world.entity.ai.attributes.AttributeModifier$Operation#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
+- `net.minecraft.world.entity.ai.behavior.TransportItemsBetweenContainers$TransportItemTarget` no longer takes in the `Container`
+    - `getBlockEntityContainer` - Returns the container for the target.
+- `net.minecraft.world.entity.ai.control`
+    - `LookControl` -> `StandardLookControl`
+        - New `LookControl` is now an interface `StandardLookControl` implements
+            - `getWantedX`, `getWantedY`, `getWantedZ` -> `getWantedPosition`
+            - `getXRotD`, `getYRotD` -> `StandardLookControl#getXRotD`, `getYRotD`
+    - `SmoothSwimmingLookControl` now extends `StandardLookControl`
 - `net.minecraft.world.entity.ai.goal`
     - `MeleeAttackGoal` now has an overload that specifies the `int` attack interval in ticks
     - `RangedAttackGoal` now takes in `IntSupplier`s instead of `int`s for the minimum and maximum attack interval
@@ -1286,6 +1392,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `MushroomCow$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
 - `net.minecraft.world.entity.animal.equine`
     - `AbstractHorse` now implements `Saddleable`
+        - `sprintCounter` is removed
         - `playGallopSound` now takes in a `BloudSoundSet` instead of a `SoundType`
     - `AbstractChestedHorse#playChestEquipsSound` is now `public` from `protected`
     - `Llama$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
@@ -1298,7 +1405,10 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `STREAM_CODEC` is now an `EnumStreamCodec`
         - `byId` - Gets the salmon variant by its id.
     - `TropicalFish$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
-- `net.minecraft.world.entity.animal.fox.Fox$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
+- `net.minecraft.world.entity.animal.fox.Fox`
+    - `$FoxLookControl` now extends `StandardLookControl`
+    - `$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
+- `net.minecraft.world.entity.animal.golem.CopperGolem#isWaxed`, `setWaxed` - Sets the waxed state of the golem.
 - `net.minecraft.world.entity.animal.nautilus.AbstractNautilus` now implements `Saddleable`
     - `getRidingSound` - The sound to play when riding a nautilus.
 - `net.minecraft.world.entity.animal.parrot.Parrot$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
@@ -1333,17 +1443,32 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
 - `net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader` no longer implements `Consumable$OverrideConsumeSound`
 - `net.minecraft.world.entity.player`
     - `ChatVisibility#STREAM_CODEC` is now an `EnumStreamCodec`
-    - `Plater`
+    - `Player`
+        - `INTERPOLATION_TICKS` - The number of ticks to interpolate between player updates.
         - `debugInfo` now takes in a `boolean` for whether to include the level name
         - `debugInfoBuilder` - Creates a string helper containing the debug information.
+        - `isHurt` -> `LivingEntity#canHealNaturally`
 - `net.minecraft.world.entity.projectile.Projectile`
     - `getTrajectoryCorrectionFactor` - How much to offset the target Y of the shot projectile to correct the trajectory for a distant target.
     - `canBreakBlockInAdventureMode` replaced by `ownerCanBreakBlock`, not one-to-one
+    - `addBubbleParticles` - Spawns bubble particles based on the projectile's movement.
 - `net.minecraft.world.entity.projectile.throwableitemprojectile`
     - `IceBall` - The ice ball entity.
     - `Snowball` now extends `ThrowableBallProjectile`
     - `ThrowableBallProjectile` - An throwable ball-like item projectile entity.
-- `net.minecraft.world.inventory.JukeboxMenu` - A chest menu for showing the music discs being played.
+- `net.minecraft.world.inventory`
+    - `CrafterSlot#isDisabled` - Returns whether the slot cannot be interacted with.
+    - `ItemCombinerMenuSlotDefinition`
+        - `$Builder#WithSlot` can now take in the `Slot$Section`
+        - `SlotDefinition` now takes in the `Slot$Section`
+    - `JukeboxMenu` - A chest menu for showing the music discs being played.
+    - `MerchantMenu#registerUpdateListener` - Set the runnable to execute when the trades are changed.
+    - `Slot` now takes in a `Slot$Section`
+        - `getNarrationName` - The slot name component used by the narration engine, or `null` if the slot should use the group name, or just by its contents.
+        - `getSection`, `$Section` - The group that the slot belongs to.
+    - `StonecutterMenu`
+        - `getNumberOfVisibleRecipes` is removed
+        - `getInputItem` - The input item to the stonecutter.
 - `net.minecraft.world.item`
     - `ArmorStandItem#playSound` - Plays the armor stand placement sound.
     - `BottleItem#playGlassBottleFillSound` - Plays the bottle fill sound.
@@ -1378,6 +1503,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `DEFAULT_COLOR_TINTS`, `defaultFireworkTint` - Handles the firework color collection for a dye.
         - `$Shape#byId` is removed
     - `MapPostProcessing#ID_MAP` is removed
+- `net.minecraft.world.item.crafting.Ingredient#of` now has overloads that can take in a `Holder<Item>`, or a varargs of `Holder<Item>`s
 - `net.minecraft.world.item.enchantment.EnchantmentEffectComponents#validatedListCodec` is now `public` from `private`
 - `net.minecraft.world.item.enchantment.effects.ExplodeEffect#smallParticle`, `largeParticle`, `sound` are now `Optional`-wrapped
 - `net.minecraft.world.level`
@@ -1386,10 +1512,11 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `noCollision` now has overloads that takes in the `double` XZ position instead of the nullable `Entity`
         - `noBorderCollision` now has overloads that takes in the `double` XZ position instead of the nullable `Entity`
     - `GameType#STREAM_CODEC` is now an `EnumStreamCodec`
-    - `Level` no longer takes in the `long` biome zoom seed
+    - `Level` no longer takes in the `long` biome zoom seed and `boolean` debug flag
         - `gatherChunkSourceStats` is removed
         - `playLocalSound` now has overloads that take in a `Holder`-wrapped `SoundEvent`
         - `explode` can now take in nullable `ParticleOptions` and `Holder`-wrapped `SoundEvent` for the explosion sound
+        - `isDebug` is removed
     - `LevelAccessor#playSound` now has an overload that takes in a `Holder`-wrapped `SoundEvent`
     - `LevelReader`
         - `getBiomeManager` is removed
@@ -1442,6 +1569,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `getDrops(BlockState, ServerLevel, BlockPos, BlockEntity)` is removed
     - `BrittleIceBlock` - The brittle ice block.
     - `CalibratedSculkSensorBlock` now takes in an `IntProvider` for the XP range
+    - `ColorCollection` now implements `Group`
     - `CrackingIceBlock` - The cracking ice block.
     - `DropExperienceEntityBlock` - A block with a block entity that drops experience after breaking.
     - `FallingParticlesLeavesBlock` now takes in an `Optional`-wrapped `AmbientLeavesBlockSoundPlayer` instead of the raw value
@@ -1449,6 +1577,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `FrostedIceBlock` now extends `CrackingIceBlock`
         - `MAX_AGE`, `AGE` -> `CrackingIceBlock#MAX_AGE`, `AGE`
         - `shouldEnvironmentIncreaseCracking` - If the environment should cause the block to crack faster.
+    - `Group` - An interface that represents a grouping of some elements (i.e., color, weathering state).
     - `IceBlock#meltsInto` is no longer static
     - `IceCrystalBlock` - The ice crystal block.
     - `IcicleBlock` - The icicle block.
@@ -1486,6 +1615,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `BY_ID` is removed, replaced by `EnumStreamCodec#byId`
         - `STREAM_CODEC` is now an `EnumStreamCodec`
         - `getId` - The identifier of the weather state.
+    - `WeatheringCopperCollection` now implements `Group`
 - `net.minecraft.world.level.block.entity`
     - `JukeboxBlockEntity`
         - `PLAYLIST_POSITION`, `DATA_PLAYLIST_POS`, `NUM_DATA`, `NO_PLAYLIST_POS` - Constants for managing a jukebox playing from a playlist.
@@ -1497,6 +1627,8 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `findNextPlaylistPosition` - Finds the next inventory position to play the music disc of.
         - `createMenu` - Creates the menu showing the jukebox playlist.
     - `TestInstanceBlockEntity$Status#byIndex` is removed
+- `net.minecraft.world.level.block.grower.TreeGrower` no longer takes in the `String` name
+    - `CODEC` is removed
 - `net.minecraft.world.level.block.sounds`
     - `AmbientIceBlockSoundsPlayer` - The ambient sounds to play around ice blocks.
     - `AmbientIceCrystalBlockSoundsPlayer` - The ambient sounds to play around ice crystals.
@@ -1518,14 +1650,19 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
             - `noSound` - No sound should be played by this block.
     - `StateHolder#getValueOrElse` can now return a `null` value
 - `net.minecraft.world.level.block.state.properties`
-    - `BlockSetType#soundType` replaced by `blockSoundSet`, now a `ResourceKey`
+    - `BlockSetType` no longer takes in the `String` name
+        - `soundType` replaced by `blockSoundSet`, now a `ResourceKey`
+        - `BlockSetType(name)` -> `DEFAULT_WOOD`, not one-to-one
+        - `values` is removed
     - `BlockStateProperties`
         - `FALLING` is removed
         - `PLAYLIST_MODE` - If the jukebox is in playlist mode.
         - `SOURCE` - Whether the fluid is a source block.
     - `WoodType`
         - `soundType` replaced by `blockSoundSet`, now a `ResourceKey`
+        - `CODEC` is removed
         - `hangingSignSoundType` replaced by `hangingSignSoundSet`, now a `ResourceKey`
+        - `values` is removed
 - `net.minecraft.world.level.border.WorldBorder`
     - `isInsideCloseToBorder` now has an overload that takes in the `double` XZ position instead of the `Entity`
     - `getListeners` is now `private` from `protected`
@@ -1578,7 +1715,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `dropNoiseBiomes` - Unsets the noise biome chunk on the `ProtoChunk`.
 - `net.minecraft.world.level.chunk.storage`
     - `ChunkStructureScanner` - A record containing the information required to scan for structures at a given chunk position.
-    - `SectionStorage#onSectionLoad` now takes in the storage object generic
+    - `SectionStorage`
+        - `onSectionLoad` now takes in the storage object generic
+        - `prefetch` now takes in an `int` XZ instead of the `ChunkPos`, able to return a `null` value
     - `SerializableChunkData` now takes in the `NoiseBiomeChunk`
         - `STATUS_TAG` - The tag for the chunk status.
         - `scanStructures`, `$StructureData` - Scans for structure data in the chunk.
@@ -1593,6 +1732,11 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `keepsLight` - Whether the light engine is kept.
         - `hasBelowZeroRetroGen` - Whether retrogen updates the chunks below zero if nothing is present.
     - `ChunkTerrainBuilder` - Builds the terrain for the provided chunks.
+    - `DebugLevelSource`
+        - `AIR` -> `air`, now `private` and non-static from `protected`
+        - `BARRIER` -> `barrier`, now `private` and non-static from `protected`
+        - `BARRIER_HEIGHT` is now `private` from `public`
+        - `getBlockStateFor` now `private` and non-static from `public`
     - `Heightmap#copyHeightmap` - Copies the chunk heightmap from one type to another.
     - `NoiseChunk` now takes in the `ContextMap` sampler fields, the final `DensityFunction`, and the `Aquifer$Config` instead of the `Beardifier`, `NoiseGeneratorSettings`, and `Blender`
         - `prepareColumn` - Creates and fills the `NoiseColumn` for the given XZ.

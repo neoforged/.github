@@ -274,6 +274,59 @@ public void extractRenderState(GuiGraphicsExtractor graphics) {
 }
 ```
 
+## Slot Widgets
+
+Every slot on the screen now has its own `SlotWidget`, allowing it all the features a normal `Renderable` and `NarratableEntry` element has. As such, all `Slot` references in the client UI methods have been replaced with `SlotWidget`.
+
+`SlotWidget`s are populated through `updateSlotWidgets`, which is called on `init` or whenever the widget elements change (i.e., moving between tabs, revealing new items in the menu). This method calls `setSlotWidgets`, which actually updates the elements within the screen. These widgets are then handled the same way slots were, just using the rendering element alternative.
+
+To better support the widget style, `Slot`s now must specify a `Slot$Section` in the constructor, which just represents the 'group' a slot belongs to (e.g., `EQUIPMENT`, `CONTAINER`, `INPUT`). These sections are used to group the widgets into `SlotGroup`s, which determine a general interaction and narration order. Elements within the same 'group' are ordered by whichever was added first.
+
+```java
+public class ExampleMenu extends AbstractContainerMenu {
+
+    public ExampleMenu(int containerId, Inventory inventory, Container container) {
+        super(...);
+        // ...
+
+        // Add the slots
+        for (int x = 0; x < 5; x++) {
+            // The section is added at the end.
+            // Since it represents the container passed into the menu, we use `CONTAINER`.
+            this.addSlot(new Slot(container, x, x * 18, 0, Slot.Section.CONTAINER));
+        }
+
+        for (int y = 0; y < 3; y++) {
+            for (int x = 0; x < 9; x++) {
+                // Inventory slots are added to the `INVENTORY` section, and so on.
+                this.addSlot(new Slot(inventory, x + (y + 1) * 9, 8 + x * 18, 51 + y * 18, Slot.Section.INVENTORY));
+            }
+        }
+
+        // ...
+    }
+}
+```
+
+Additionally, a slot can specify a unique `Component` via `getNarrationName` to use during narration. If `null`, it then uses the `SlotGroup#getMessage`, or if none is found, just the slot contents.
+
+```java
+public class ExampleSlot extends Slot {
+
+    public Slot(Container container, int slot, int x, int y, Slot.Section section) {
+        super(container, slot, x, y, section);
+    }
+
+    @Override
+    public Component getNarrationName() {
+        // Set the name of the slot to say during narration.
+        return Component.literal("This is an example! You should be using `Component#translatable`.");
+    }
+}
+```
+
+On the `AbstractContainerScreen` side, unless you are updating how slots display on the screen (e.g. with a recipe book or just switching items), then there is no change to the base implementation. Otherwise, `updateSlotWidgets` should either be overridden, or called whenever the screen's slots should be updated.
+
 ## Block Sound Sets
 
 `SoundType` has been replaced with `BlockSoundSet`, a world datapack registry, that provides the common interaction sounds for blocks.
