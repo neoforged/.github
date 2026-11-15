@@ -10,6 +10,7 @@ Thank you to:
 
 - @bl4ckscor3 for `BY_ID` within enums now replaced by `EnumStreamCodec#byId`
 - @dinnerbone for information about `Updatable` in GUI elements
+- @roguelogix for help understanding the RenderPearl API
 
 ## Pack Changes
 
@@ -62,22 +63,40 @@ Registry.register(
 );
 ```
 
+## Death of a Static Bootstrap Registration Lookup
+
+`BuildInRegistries#acquireBootstrapRegistrationLookup` has been completely removed as now, the static registries can be obtained in the same context as dynamic registries. This means, for cases such as adding data components to items, the registries provider (`HolderLookup$Provider`) can now be used to get any registry object by its `ResourceKey` or `TagKey`:
+
+```java
+public static final Item EXAMPLE_ITEM = new Item(
+    new Item.Properties()
+        .delayedComponent(
+            DataComponents.REPAIRABLE,
+            // Static item registry can now be accessed through
+            // the context
+            context -> new Repairable(context.getOrThrow(ItemTags.METAL_NUGGETS))
+        )
+);
+```
+
 ## Texture Handles and Providers
 
 The way textures are loaded and stored by the `TextureManager` has been rewritten. `AbstractTexture` and its subclass no longer exists. Instead, textures are generally loaded through a `TextureProvider` and then referenced through its loaded `TextureHandle`, splitting the previous implementation. The previous `AbstractTexture` subclasses have corollaries with the `TextureProvider` implementations, as storage remains quite uniform across the implementations.
 
-`TextureProvider`s load the textures via `TextureManager#registerAndLoad` through three methods.
+`TextureProvider`s load the textures via `TextureManager$Entry#scheduleLoad` / `finishReload` and `loadCurrentTexture` through four methods.
 
-First, `prepareState` is called to read the texture from disk, taking in the `ResourceManager` and `Identifier`, returning the loaded 'file' data represented as a generic. Vanilla uses `TextureContents` here as it holds the `NativeImage` along with the `TextureMetadataSection`. If any exception is thrown (e.g., no file found), then `missingState` is returned instead. The loaded 'file' data must be an `UncheckedAutoCloseable` to release any resources once used.
+First, `prepareState` is called to read the texture from disk, taking in the `ResourceManager` and `Identifier`, returning the loaded 'file' data represented as a generic. Vanilla typically uses `TextureContents` here as it holds the `NativeImage` along with the `TextureMetadataSection`. If any exception is thrown (e.g., no file found), then `missingState` is returned instead. The loaded 'file' data must be an `TextureProvider$IntermediaryResources`: an `UncheckedAutoCloseable` to release any resources once used.
 
-Then, the `TextureHandle` is created through `createTexture`, taking in the loaded 'file' data and `Identifier`. `createTexture` actually enforces the `TextureHandle` to be a `TextureResources` to support a common dumping and closing implementation. The returned `TextureHandle` exposes the `GpuTextureView` and `GpuSampler` to use in a shader.
+Then, the handle is created through `createTexture`, taking in the loaded 'file' data and `Identifier`. `createTexture` returns a handle generic, which must be a `TextureHandle` subtype. Vanilla typically uses `TextureResources` as that implements the remaining two methods for releasing and dumping the texture contents. The returned `TextureHandle` exposes the `GpuTextureView` and `GpuSampler` to use in a shader. Finally, on close, or if there is already a loaded texture, the texture is released via `releaseTexture`.
 
-By default, textures are loaded through the `TextureProvider2d`; however, a custom texture can be set for an `Identifier` in one of two ways: `registerProvider` to register how to load the texture from disk, or `register` to directly provide the `TextureResources`:
+To support dumping the constructed texture, a `TextureProvider` must also implement `dumpContents`, which takes in the handle generic to dump to the specified path output.
+
+By default, textures are loaded through the `TextureProvider2d` or `ExternalTextureProvider`, which wraps around a dynamically created `TextureResources`; however, a custom texture can be set for an `Identifier` via `registerProvider`:
 
 ```java
 // An example provider implementation.
 // A copy of `TextureProvider2d`.
-public record ExampleTextureProvider() implements TextureProvider<TextureContents> {
+public record ExampleTextureProvider() implements TextureProvider<TextureContents, TextureResources> {
 
     @Override
     public TextureContents prepareState(ResourceManager resourceManager, Identifier identifier) throws IOException {
@@ -99,6 +118,16 @@ public record ExampleTextureProvider() implements TextureProvider<TextureContent
         GpuSampler sampler = RenderSystem.getSamplerCache().getSampler(addressMode, addressMode, minMag, minMag, false);
         return TextureResources.from2dImage(identifier::toString, state.image(), sampler);
     }
+
+    @Override
+    public void dumpContents(Identifier identifier, Path outputDirectory, TextureResources texture) {
+        texture.dumpContents(identifier, outputDirectory);
+    }
+
+    @Override
+    public void releaseTexture(TextureResources texture) {
+        texture.close();
+    }
 }
 
 // In some client initialization.
@@ -108,16 +137,7 @@ Minecraft.getInstance().getTextureManager()
         // Points to: `assets/examplemod/textures/example_texture.png`
         Identifier.fromNamespaceAndPath("examplemod", "textures/example_texture.png"),
         // the provider instance.
-        new ExampleTextureProvider()
-    );
-
-Minecraft.getInstance().getTextureManager()
-    .register(
-        // The identifier of the texture, once again non-relative.
-        // Points to: `assets/examplemod/textures/atlas/example_atlas.png`
-        Identifier.fromNamespaceAndPath("examplemod", "textures/atlas/example_atlas.png"),
-        // The texture resources.
-        new TextureResources(...)
+        new ExampleTextureProvider<>()
     );
 ```
 
@@ -125,43 +145,207 @@ Minecraft.getInstance().getTextureManager()
 
 `RenderPassLayout`s provide a pathway to allow render passes and pipelines to use a variable number of attachments (e.g., texture outputs like color and depth) and subpasses when drawing to the screen. These layouts are then passed into `CommandEncoder#createRenderPass` along with the associated `GpuTextureView` attachments, either directly or when building a custom `RenderPassDescriptor`.
 
-`RenderPassLayout`s are built through the `builder` method by providing the `GpuFormat`s of the textures. First, the attachment is created by passing in the format to `$Builder#withAttachment` to get the `$Attachment` object. Then, the attachment is linked to a subpass created via `withSubpass` through either `$Builder$Subpass#withInputAttachment`, `withColorAttachment`, or `withDepthAttachment` depending on what the format is used for. Each subpass can only have a maximum of four attachments. Additionally, each layout can only have a total of 64 attachments and 64 subpasses. `RenderPassLayout#simple` creates a layout with one subpass with the given `GpuFormat`s. Note that the provided `GpuFormat`s must be in the same order as the textures provided when constructing the render pass.
-
-All vanilla render pass layouts are in `RenderPassLayouts`.
+`RenderPassLayout`s are built using the `builder` method, passing in the name of the layout. Within the builder, the attachments uses by the layout are provided via `$Builder#withAttachment` or `withAttachments` if multiple should be added at once, taking in the `GpuFormat` of the attachment, and returning an `$Attachment` object. A layout can have only a maximum of 64 attachments. Then a subpass is created to link the `$Attachment` through via `$Builder#withSubpass`. A subpass can specify up to four color attachments via `$Builder$Subpass#withSubpassAttachment`, one depth attachment via `withDepthAttachment` and four input attachments via `withInputAttachment`. These attachments must be defined on the main layout, and can only be used once per subpass. If a layout should only have one subpass, then `RenderPassLayout#simple` can be used, providing the `GpuFormat`s of the color and depth attachments.
 
 ```java
 // Create a custom render pass layout.
+public static final RenderPassLayout EXAMPLE_LAYOUT = Util.make(() -> {
+    // Create the builder.
+    RenderPassLayout.Builder builder = new RenderPassLayout.Builder("Example Layout");
 
-// Creates a layout with only one subpass.
-// If multiple subpasses, construct using `RenderPassLayout#builder`.
-public static final RenderPassLayout EXAMPLE_LAYOUT = RenderPassLayout.simple(
-    // The name of the layout.
-    "Color + Depth + Red",
-    // The formats of the textures.
-    GpuFormat.RGBA8_UNORM,
-    GpuFormat.D32_FLOAT,
-    GpuFormat.R8_UNORM
-);
+    // Add the attachments the builder has.
+    // Color attachments should have `GpuFormat#hasColorAspect` return true.
+    RenderPassLayout.Builder.Attachment mainColor = builder.withAttachment(GpuFormat.RGBA8_UNORM);
+    // Depth attachments should have `GpuFormat#hasDepthAspect` return true.
+    RenderPassLayout.Builder.Attachment mainDepth = builder.withAttachment(GpuFormat.D32_FLOAT);
 
-// In some rendering method.
-// Assume we created three `GpuTextureView`s:
-// - GpuTextureView color
-// - GpuTextureView depth
-// - GpuTextureView red
+    // Subpass attachments.
+    List<RenderPassLayout.Builder.Attachment> subpassColors = builder.withAttachments(GpuFormat.R8_UNORM, 2);
+    RenderPassLayout.Builder.Attachment subpassDepth = builder.withAttachment(GpuFormat.D32_FLOAT);
+
+    // Create the subpass and link the attachments.
+    // The first subpass usually doesn't have any input attachments as typically the linked textures
+    // are empty. Though, the first subpass can have input attachments if you want to use data from
+    // a non-empty attachment.
+    RenderPassLayout.Builder.Subpass firstSubpass = builder.withSubpass("First Subpass");
+    firstSubpass.withColorAttachments(subpassColors);
+    firstSubpass.withDepthAttachment(subpassDepth);
+
+    // If you only have one subpass, you should write directly to your output color / depth attachment.
+    // With multiple subpasses, the final subpass attachment is what's used as the output for the fragment
+    // shader.
+    // Typically, the final subpass only has one color and depth attachment as it is where the output
+    // is written to the screen. However, that purely depends on how you set up your render pipeline.
+    RenderPassLayout.Builder.Subpass outputSubpass = builder.withSubpass("Output");
+    outputSubpass.withInputAttachments(subpassColors);
+    outputSubpass.withInputAttachment(subpassDepth);
+    outputSubpass.withColorAttachment(mainColor);
+    outputSubpass.withDepthAttachment(mainDepth);
+
+    // Build the layout once finished.
+    return builder.build();
+});
+```
+
+All vanilla render pass layouts are in `RenderPassLayouts`.
+
+Using the layout requires creating a `RenderPassDescriptor` through `RenderPassDescriptor#builder`. Attachments are added through one of the `$Builder#withAttachment*` methods, following the order they are added within the layout. The attachment methods can effect whether to store the contents in the attached texture, or to load the contents into be used in the shader. Then, the `RenderPassDescriptor` is created via `build`, typically within `CommandEncoder#createRenderPass`.
+
+```java
+// Create the `RenderPassDescriptor`.
+// Assume we have the following `GpuTextureView`s:
+// - mainColor (GpuFormat.RGBA8_UNORM, Usage: USAGE_COPY_DST | USAGE_COPY_SRC | USAGE_TEXTURE_BINDING | USAGE_RENDER_ATTACHMENT)
+// - mainDepth (GpuFormat.D32_FLOAT, Usage: USAGE_COPY_DST | USAGE_COPY_SRC | USAGE_TEXTURE_BINDING | USAGE_RENDER_ATTACHMENT)
+// - subpassColors[] (GpuFormat.R8_UNORM, Usage: USAGE_COPY_DST | USAGE_COPY_SRC | USAGE_TEXTURE_BINDING | USAGE_RENDER_ATTACHMENT)
+// - subpassDepth (GpuFormat.D32_FLOAT, Usage: USAGE_COPY_DST | USAGE_COPY_SRC | USAGE_TEXTURE_BINDING | USAGE_RENDER_ATTACHMENT)
+
+// Create the builder.
+RenderPassDescriptor.Builder builder = RenderPassDescriptor.builder(EXAMPLE_LAYOUT);
+
+// Add the attachments in the order they appear in the layout.
+// These methods return the `GpuTextureView` in case they are abstracted
+// in some fashion (i.e., wrapped in a `ResourceHandle`).
+builder.withAttachment(mainColor);
+builder.withAttachment(mainDepth);
+
+// For the subpass, we should use the attachment methods that match whether the texture
+// data should be stored or loaded.
+for (int i = 0; i < 2; ++i) {
+    // Don't want to store the subpass colors, but we will load the clear color.
+    builder.withAttachmentDontStore(subpassColors[i], LevelRenderer.ZERO_CLEAR_COLOR);
+}
+// Same reason for loading the clear depth.
+builder.withAttachmentDontStore(subpassDepth, LevelRenderer.DEPTH_BOUNDS_CLEAR_COLOR);
+
+// Finally build the descriptor for use in the render pass
 try (RenderPass pass = RenderSystem.getDevice()
     .createCommandEncoder()
-    .createRenderPass(
-        // The name of the render pass.
-        () -> "Example blit",
-        // The layout to use.
-        EXAMPLE_LAYOUT,
-        // The texture views in attachment order.
-        // For ours, this is color, depth, then red.
-        color, depth, red
-    )) {
+    .createRenderPass(builder.build())) {
     // Setup the pass and draw.
+
+    // ...
 }
 ```
+
+Within the `RenderPass`, you must setup the uniforms and pipeline like normal before calling one of the `raw` methods. If a layout has more than one subpass, then `RenderPass#nextSubpass` should be used to navigate to the next subpass to draw. If the current subpass is event needed it can be obtained via `activeSubpass`.
+
+The color and depth attachments are linked in the fragment shader like normal. As for input attachments, they are added through a `BindGroupLayout` as a uniform with `UniformType#INPUT_ATTACHMENT` on the `RenderPipeline`. Then, the attachment is linked to its texture view via `RenderPass#setUniform`:
+
+```java
+// Create the bind group layout used by the second pass.
+public static final BindGroupLayout EXAMPLE_GROUP = BindGroupLayout.builder()
+    .withUniform("SubpassColor0", UniformType.INPUT_ATTACHMENT)
+    .withUniform("SubpassColor1", UniformType.INPUT_ATTACHMENT)
+    .withUniform("SubpassDepth", UniformType.INPUT_ATTACHMENT)
+    .build();
+
+// Create the render pipelines.
+
+// For the first subpass, there are no attachments.
+public static final RenderPipeline EXAMPLE_SUBPASS_PIPELINE = RenderPipeline.builder()
+    .withLocation(Identifier.fromNamespaceAndPath("examplemod", "core/example_subpass"))
+    .withVertexShader(Identifier.fromNamespaceAndPath("examplemod", "core/example_subpass"))
+    .withFragmentShader(Identifier.fromNamespaceAndPath("examplemod", "core/example_subpass"))
+    .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+    // Since there are two color outputs.
+    .withColorTargetStates(0, 1, () -> new ColorTargetState(Optional.empty(), 15))
+    .withDepthStencilState(DepthStencilState.DEFAULT)
+    .build();
+
+// For the second subpass, we add our bind group.
+public static final RenderPipeline EXAMPLE_OUTPUT_PIPELINE = RenderPipeline.builder()
+    .withLocation(Identifier.fromNamespaceAndPath("examplemod", "core/example_output"))
+    .withVertexShader(Identifier.fromNamespaceAndPath("examplemod", "core/example_output"))
+    .withFragmentShader(Identifier.fromNamespaceAndPath("examplemod", "core/example_output"))
+    .withBindGroupLayout(EXAMPLE_GROUP)
+    .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+    .withColorTargetState(new ColorTargetState(Optional.empty(), 15))
+    .withDepthStencilState(DepthStencilState.DEFAULT)
+    .build();
+
+// Back in our created render pass.
+try (RenderPass pass = RenderSystem.getDevice()
+    .createCommandEncoder()
+    .createRenderPass(builder.build())) {
+    // Setup the pass and draw.
+
+    // Set uniforms based on bind group layout.
+    for (int i = 0; i < 2; ++i) {
+        pass.setUniform("SubpassColor" + i, subpassColors[i]);
+    }
+    pass.setUniform("SubpassDepth", UniformType.INPUT_ATTACHMENT);
+
+    // Draw to the first subpass.
+    pass.setPipeline(EXAMPLE_SUBPASS_PIPELINE);
+    pass.draw(3, 1, 0, 0);
+
+    // Draw to the final subpass.
+    pass.nextSubpass();
+    pass.setPipeline(EXAMPLE_OUTPUT_PIPELINE);
+    pass.draw(3, 1, 0, 0);
+}
+```
+
+In the fragment shader, color and depth attachments are associated like normal (via `out <OUTPUT_TYPE> fragColor;` and `gl_FragDepth`). If there are multiple color attachments, then `out <OUTPUT_TYPE> bins[<NUM_OF_COLOR_ATTACHMENTS>];` should be used instead of `fragColor`. For the input attachments, they are referenced as a `subpassInput` uniform. These function similarly to `sampler2D`, though instead of calling `texelFetch` to read its data, you instead call `subpassLoad`, passing in the input attachment. They are linked by their `input_attachment_index` in the layout, which matches the order within the subpass.
+
+```glsl
+// For `assets/examplemod/shaders/core/example_subpass.fsh`
+
+#version 330
+#extension GL_ARB_separate_shader_objects : require
+
+// Input coordinate.
+layout(location = 0) in vec2 texCoord;
+
+// As the first subpass as two color outputs, we instead use `bins`.
+// There are two outputs.
+layout(location = 0) out uint bins[2];
+
+void main() {
+    // We can set the color outputs like normal.
+    bins[0] = 255;
+    bins[1] = 0;
+
+    // Same with the depth output.
+    gl_FragDepth = 0;
+}
+
+// ----------------------------------------------------------
+
+// For `assets/examplemod/shaders/core/example_output.fsh`
+
+#version 330
+#extension GL_ARB_separate_shader_objects : require
+
+// Input attachments.
+// Order matches subpass definition.
+layout(input_attachment_index = 0) uniform subpassInput SubpassColor0;
+layout(input_attachment_index = 1) uniform subpassInput SubpassColor1;
+layout(input_attachment_index = 2) uniform subpassInput SubpassDepth;
+
+// Input coordinate.
+layout(location = 0) in vec2 texCoord;
+
+// The output matches the frag color.
+layout(location = 0) out vec4 fragColor;
+
+void main() {
+    // Can read the subpass value via `subpassLoad`.
+    uint subpassColor0 = subpassLoad(SubpassColor0);
+    uint subpassColor1 = subpassLoad(SubpassColor1);
+
+    fragColor = vec4(subpassColor0 / 255.0, subpassColor1 / 255.0, 0, 1);
+    gl_FragDepth = subpassLoad(SubpassDepth);
+}
+```
+
+## Color and Brightness
+
+`QuadInstance` has changed slightly. Previously, each of the four vertices could have their own color, which would be applied as a tint calculated from a given point's distance. This has been replaced with a brightness `short` (a value between 0-255), changing the relative luminance rather than the color itself. These are set via `setBrightness` and `getBrightness`.
+
+While a color can still be set on the quad (i.e., `setColor`, `getColor`), it acts like a global tint rather than per-vertex, and as such no longer takes in an `int` vertex parameter.
+
+As such, any colors that previously relied on per-vertex behavior should be baked into the texture.
 
 ## Dynamic Render Pipeline Construction
 
@@ -272,6 +456,57 @@ public void extractRenderState(GuiGraphicsExtractor graphics) {
     // Pass the created gui pipeline.
     graphics.blit(EXAMPLE_GUI_PIPELINE, /* ... */);
 }
+```
+
+## Object Groups
+
+Object collections (i.e., `WeatheringCopperCollection`, `ColorCollection`) have been further abstracted into a common interface known as a `Group`. A `Group` defines three methods: `asList` to return all stored objects as a list, `forEach` to loop through every object, and `map` to transform the objects into another type.
+
+This addition replaces direct usage of collections inside of `BlockItemTagAppend#addAll`, allowing for any `Group` to be added, provided it is a group of `ResourceKey`s or `BlockItemId`s.
+
+```java
+// An example group.
+public record ExampleCollection<T>(
+    T value1, T value2, T value3, T value4
+) implements Group<T> {
+
+    @Override
+    public List<T> asList() {
+        Builder<T> builder = ImmutableList.builderWithExpectedSize(4);
+        this.forEach(builder::add);
+        return builder.build();
+    }
+
+    @Override
+    public void forEach(final Consumer<T> consumer) {
+        consumer.accept(this.value1);
+        consumer.accept(this.value2);
+        consumer.accept(this.value3);
+        consumer.accept(this.value4);
+    }
+
+    @Override
+    public <U> Group<U> map(final Function<T, U> mapper) {
+        return new ExampleCollection<>(
+            mapper.apply(this.value1),
+            mapper.apply(this.value2),
+            mapper.apply(this.value3),
+            mapper.apply(this.value4)
+        );
+    }
+}
+
+// An example use for the group.
+public static final ExampleCollection<Block> RAILS = new ExampleCollection<>(
+    Blocks.RAIL,
+    Blocks.POWERED_RAIL,
+    Blocks.ACTIVATOR_RAIL,
+    Blocks.DETECTOR_RAIL
+);
+
+// For some `BlockItemTagAppender<Block>` appender
+// Adds all elements in the collection to the associated tag.
+appender.addAll(RAILS.map(rail -> rail.builtInRegistryHolder().key()));
 ```
 
 ## Slot Widgets
@@ -535,6 +770,178 @@ public class DebugExample implements DebugScreenEntry {
 }
 ```
 
+## Debug Environment Attributes
+
+A new debugger has been added for debugging the values of environment attributes. Only the `-DMC_DEBUG_ENABLED` JVM argument must be added (or if you are running in an IDE) to enable this feature.
+
+The debugger is made up of two parts: the debug screen text `environment_attribute` and the heatmap renderer `visual_environment_attribute`. Both of these are influenced from the `DebugEnvironmentAttributeOptionsScreen`, opened by pressing 'F3 + 5' by default.
+
+Inside the screen are two tabs: 'Attributes' and 'Layers'. The 'Attributes' tab list all environment attributes registered to `BuiltInRegistries#ENVIRONMENT_ATTRIBUTE`. By default, '(none)' is selected, meaning no attribute data will be displayed.
+
+Clicking on any of the environment attributes in this tab will have its information relayed to the debugger. The debug screen text will display the name of the attribute followed by its attribute type and whether it is positional (can be set in other than the dimension context). Underneath that, it will display the default value followed by each layer that modifies that value, along with the result each layer provides. At the very bottom is the final result computed after all modifiers. If the attribute type is a `Vector3fc` or `Vector4fc`, it will display the associated color next to the value.
+
+Each layer can that modifies the value be found within the 'Layers' tab. The layers are as follows (extracted from `EnvironmentAttributeSystem#kindName`): 'Constant', 'Biome', 'Timeline', 'Time-based', and 'Positional'. Dimensions are bundled into 'Constant' while weather and sky light have multiple 'Time-based' layers. The layers can be disabled within the 'Layers' tab by turning the layer to 'OFF', which will affect the result used in-game.
+
+The heatmap renderer is another method of display values for attributes that may not have such an obvious effect. The heatmap is a 32x32 grid centered at the player's position. Each position will display a cuboid representing the value as a color. In multiplayer worlds, if the attribute is not syncable, then this will be replaced with an `!`.
+
+What color the heatmap displays depends on the value type of the attribute. If the attribute type is a `Vector3fc` or `Vector4fc`, the value is treated as a RGB or ARGB color. If a `Boolean`, then it will display red for false and green for true. If a `Number` or `List`, then the heatmap will be completely gray, not providing any useful information. Any other object will be converted to a string and hashed, turning that value into a color.
+
+## Command Shift
+
+Command arguments have been rewritten, replacing direct `ArgumentType` implementations and `ArgumentTypeInfo`s with their legacy method of serialization with `SerializableArgument`s: handling the parsing of a command with their `$Type` managing serialization through codecs. This implementation also changes how registries and feature flags are obtained within commands, having the arguments passed the info within a `ParseContext` rather than through the `CommandBuildContext`, which is now removed.
+
+`SerializableArgument` provides five methods: two which must be implemented, and three which are defaulted. The two required are `parse`, which parses the command from a reader given the provided `ParseContext`, analogous to `ArgumentType#parse`; and `type`, which handles serialization, replacing `ArgumentTypeInfo`. The three defaulted methods are `listSuggestions`, which is the same as `ArgumentType#listSuggestions`; `getExamples`, the same as `ArgumentType#getExamples`; and `toBrigadier`, which converts this argument into the `ArgumentType` that Brigadier understands. Under normal circumstances, the only method you should never need to touch is `toBrigadier`.
+
+`SerializableArgument` also has a number of subtypes providing basic abstractions for common use cases:
+
+- `SerializableArgument$ContextFree` if you do not require access to the `ParseContext` (registries, feature sets, permissions)
+    - `StringRepresentableArgument` for enums that implement `StringRepresentable`
+- `ResourceOrIdArgument` for obtaining a basic registry entry representation (i.e., the object itself without any stateful information)
+    - `ResourceOrIdArgument$Simple` for obtaining a `Holder`-wrapped registry entry
+    - `ValidatableResourceOrIdArgument` for obtaining a reloadable registry entry that implements `Validatable`
+- `ParserBasedArgument` which uses a `CommandArgumentParser` to parse the command, typically through a `Grammar` (e.g., encoded JSONs or NBTs)
+
+As for the `SerializableArgument$Type`, this is just a record containing the `MapCodec` and `StreamCodec` used to construct the `SerializableArgument`. The type must be registered to `BuiltInRegistries#COMMAND_ARGUMENT_TYPE` for the command information to be properly synced.
+
+```java
+// A basic command argument example.
+// Since we are using a string representable enum (Rarity), it makes sense
+// to subclass `StringRepresentableArgument`.
+public class RarityArgument extends StringRepresentableArgument<Rarity> {
+
+    // As the constructor takes in no arguments, we can make use of
+    // `SerializableArgument#singletonType` to construct the type for
+    // the argument. This is simply a wrapper around the unit codec calls.
+    private static final RarityArgument INSTANCE = new RarityArgument();
+    public static final SerializableArgument.Type<RarityArgument> TYPE =
+        SerializableArgument.singletonType(INSTANCE);
+    
+    // The constructor can be private as the argument is always created
+    // through its type.
+    private RarityArgument() {
+        super(
+            // The codec used for the argument.
+            Rarity.CODEC,
+            // The supplier for the array of values that can be used by this argument.
+            Rarity::values
+        );
+    }
+
+    // `#parse`, `#listSuggestions`, `#getExamples` are already implemented for us on the superclass.
+
+    @Override
+    public SerializableArgument.Type<RarityArgument> type() {
+        // Return the argument type.
+        return TYPE;
+    }
+
+    // The methods used to create the `ArgumentType` and get the value within the command
+    // remain almost the same.
+
+    // The argument type should match the generic passed to `SerializableArgument`.
+    public static ArgumentType<Rarity> rarity() {
+        // Getting the argument type is done by calling `SerializableArgument#toBrigadier`.
+        // If your argument has parameters in its constructor, you would add them to this
+        // method and then call `toBrigadier` on the constructed argument.
+        return INSTANCE.toBrigadier();
+    }
+
+    public static Rarity getRarity(CommandContext<?> context, String name) {
+        // This method remains exactly the same for basic uses cases. More
+        // complex ones may read the information from the `CommandContext`.
+        return context.getArgument(name, Rarity.class);
+    }
+}
+
+// In some registration method.
+Registry.register(
+    // The registry to register to.
+    BuiltInRegistries.COMMAND_ARGUMENT_TYPE,
+    // The identifier of the argument type.
+    Identifier.fromNamespaceAndPath("examplemod", "rarity"),
+    // The argument type to register.
+    RarityArgument.TYPE
+);
+```
+
+Using the `ArgumentType` within a command remains the same. Just remove any `CommandBuildContext` arguments.
+
+There are also some changes to how custom suggestion providers are constructed. Instead of being done directly through a `SuggestionProvider`, they are now handled via `CustomSuggestion`s. `CustomSuggestion`s are similarly separated into two implementations: `SerializableCustomSuggestion` for registered suggestion providers (i.e., suggestions previously registered in `SuggestionProviders`), and `ServerOnlyCustomSuggestion` for suggestions that ask the server via `ServerboundCommandSuggestionPacket` (previously `SharedSuggestionProvider`).
+
+Creating a suggestion that queries data from the server can be done via `SuggestionProviders#serverOnly`. This takes in a `ServerOnlyCustomSuggestion`, which constructs the `Suggestions` future using the `MinecraftServer`, `CommandContext`, and `SuggestionsBuilder`. The helpers that existed previously in `SharedSuggestionProvider` were moved to `SuggestionContext`, which are called within the method:
+
+```java
+// The generic is the `CommandSourceStack` as that matches the generic
+// of the `CommandDispatcher` used to register commands.
+public static final SuggestionProvider<CommandSourceStack> SUGGEST_SERVER_LINKS = SuggestionProviders.serverOnly(
+    // Takes in the `MinecraftServer`, `CommandContext`, and `SuggestionsBuilder`,
+    // returning the `CompletableFuture<Suggestions>`.
+    // `SuggestionContext` provides the helpful resources for creating the suggestions.
+    // If you need the values on the `SuggestionContext` itself, it can be obtained via
+    // `CommandContext#getSource`.
+    (server, ctx, builder) -> SuggestionContext.suggest(
+        server.serverLinks().entries().stream().map(e -> e.link().toString()), builder
+    )
+);
+```
+
+`SerializableCustomSuggestion` handles getting suggestions on either side. Each implementation must implement two methods: `type`, which handles the serialization of the custom suggestion; and `generate`, which creates the `Suggestions` future. The `SerializableCustomSuggestion$Type` must be registered to `BuiltInRegistries#COMMAND_SUGGESTION_TYPE`:
+
+```java
+// A custom suggestion example.
+public class SuggestItemModels implements SerializableCustomSuggestion {
+
+    // As the constructor takes in no arguments, we can make use of
+    // `SerializableCustomSuggestion#singletonType` to construct the type for
+    // the suggestion. This is simply a wrapper around the unit codec calls.
+    private static final SuggestItemModels INSTANCE = new SuggestItemModels();
+    public static final SerializableCustomSuggestion.Type<SuggestItemModels> TYPE =
+        SerializableCustomSuggestion.singletonType(INSTANCE);
+    
+    // The constructor can be private as the suggestion is always created
+    // through its type.
+    private SuggestItemModels() {}
+
+    @Override
+    public SerializableCustomSuggestion.Type<SuggestItemModels> type() {
+        // Return the suggestion type.
+        return TYPE;
+    }
+
+    @Override
+    public CompletableFuture<Suggestions> generate(CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) throws CommandSyntaxException {
+        // Create the future containing the suggestions.
+
+        // To handle client / server separation, vanilla makes use of methods on
+        // the `SuggestionContext` which it then implements on the server and
+        // client.
+        // There is no easy way to make use of custom suggestions with this,
+        // so this example will rely on checking for the `ClientSuggestionContext`.
+        // However, this is not a full-proof solution, so consult your mod loaders
+        // on how to achieve server / client safety.
+        if (context.getSource() instanceof ClientSuggestionContext) {
+            return SuggestionContext.suggestResource(
+                // This assumes that `ModelManager#bakedItemStackModels` was made public
+                // somehow.
+                Minecraft.getInstance().getModelManager().bakedItemStackModels.keySet(),
+                builder
+            );
+        }
+        return SuggestionContext.suggestResource(Stream.empty(), builder);
+    }
+}
+
+// In some registration method.
+Registry.register(
+    // The registry to register to.
+    BuiltInRegistries.COMMAND_SUGGESTION_TYPE,
+    // The identifier of the suggestion type.
+    Identifier.fromNamespaceAndPath("examplemod", "item_models"),
+    // The suggestion type to register.
+    SuggestItemModels.TYPE
+);
+```
+
 ## Placement Domains
 
 `PlacementModifier`s must now specify the horizontal domain where a feature can be placed. This is done through `modifyXzDomain`, which takes in the previous domain (either modified by a different `PlacementModifier` or `0` for the original domain) and returns the new domain. Vanilla uses the domains as a validity check to make sure features can only start with `[-16, 31]` of the origin for each chunk.
@@ -607,6 +1014,14 @@ Registry.register(
     RandomTest.CODEC
 );
 ```
+
+## When Something is a Context User
+
+`LootContextUser` is an interface that defines some object requires a parameter from the `ContextKeySet` in a `LootContext`. Previously, almost all objects involved in constructing a `LootTable` were considered `LootContextUser`s. However, not every one of these implementations actually directly require a parameter value to function.
+
+As such, `LootItemConditionalFunction`, `SlotSource`, `LootItemCondition`, `NbtProvider`, and `ScoreboardNameProvider` no longer implement `LootContextUser` directly. Instead, subtypes either directly implement `LootContextUser` (e.g., `ContextNbtProvider`, `RangeSlotSource`) or have a base subtype (e.g., `LootItemConditionalFunction$ContextUser`). `LootItemCondition` is the odd one out as it does have its own `LootItemCondition$ContextUser`, but it does not extend `LootContextUser`.
+
+As such, any one of these subtypes should be updated based on whether the implementation themselves require the loot parameters directly (i.e., `LootContextUser#getRequiredParams` or `LootItemCondition$ContextUser#requiredContextParams` are not empty). For example, `EnchantmentActiveCheck` requires the `LootContextParams#ENCHANTMENT_ACTIVE` parameter, so it implements the context user. On the other hand `CompositeLootItemCondition` does not directly use or require a loot parameter, so it does not implement the context user.
 
 ## Pathfinding Tags
 
