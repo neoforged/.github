@@ -929,6 +929,14 @@ public class SuggestItemModels implements SerializableCustomSuggestion {
         }
         return SuggestionContext.suggestResource(Stream.empty(), builder);
     }
+
+    // Get the suggestion provider to pass in during command creation.
+    public static SuggestionProvider<CommandSourceStack> suggestItemModels() {
+        // Getting the argument type is done by calling `SerializableCustomSuggestion#toBrigadier`.
+        // If your argument has parameters in its constructor, you would add them to this
+        // method and then call `toBrigadier` on the constructed argument.
+        return INSTANCE.toBrigadier();
+    }
 }
 
 // In some registration method.
@@ -939,6 +947,112 @@ Registry.register(
     Identifier.fromNamespaceAndPath("examplemod", "item_models"),
     // The suggestion type to register.
     SuggestItemModels.TYPE
+);
+```
+
+## Entity-Spawning Items
+
+`DataComponents#ENTITY_DATA` now represents any item that holds entity data that can be summoned. As such, items like `BoatItem` and `MinecartItem` no longer take in an `EntityType`, instead setting the entity to spawn on the data component. Likewise, `Item$Properties#spawnEgg` has been renamed to `spawns`. Note that a subclass is still required to spawn the entity into the world.
+
+```java
+// Assume we have a class called `SpawningItem` extends `Item`
+public static final SpawningItem PIG_SPAWNING_ITEM = new SpawningItem(
+    // Denotes that this item can spawn a pig.
+    new Item.Properties().spawns(EntityTypes.PIG)
+);
+```
+
+## Datapack Dispension
+
+The behaviors when specific items are in a dispenser have been rewritten into a datapack registry format. The actual association of `Item` to its behavior is now a `DataComponents#DISPENSE_BEHAVIOR` component, holding the referenced (or inlined) datapack entry. The datapack system functions similarly to features and placements, where a `MapCodec` is used as the behavior type registered to the static registry `BuiltInRegistries#DISPENSE_BEHAVIOR_TYPE`, followed by the `List<DispenseBehavior>`s (replacing `DispenseItemBehavior`) registered to the world datapack registry `Registries#DISPENSE_BEHAVIOR`.
+
+`DispenseBehavior` only has one method to implement: `execute`. This is exactly the same as the previous `DispenseItemBehavior#dispense`, except that the method now returns a `$DispenseResult`. `$DispenseResult` can be one of three possible results: `$DispenseResult$Success` for a successful dispense of the item; `$Failure` when the dispense failed and should try the next dispense method in the list, and `$StoppingFailure` for when the dispense failed and should not try the remaining dispense methods. These are created through `$DispenseResult#success`, `failure`, and `stoppingFailure`; repsectively. Only `success` has an argument, taking in the remaining `ItemStack` to dispense.
+
+`DispenseBehavior` also have three defaulted methods: `playSuccessSound`, `playFailureSound`, and `playAnimation`. `playSuccessSound` and `playFailureSound` are the sounds that play when the dispenser has successfully dispensed or failed to dispense the item. Note that `playFailureSound` will only execute for a `$StoppingFailure` result; otherwise, the default failure sound will play. `playAnimation` is responsible for displaying the particles coming out of the dispenser. However, `playAnimation` will only execute for a `$Success` or `$StoppingFailure` result; otherwise playing the default animation.
+
+```java
+// A `DispenseBehavior` example.
+public class DropAllDispenseBehavior implements DispenseBehavior {
+
+    // As the constructor takes in no arguments, we can make use of
+    // `MapCodec#unit` to construct the type for the behavior.
+    public static final DropAllDispenseBehavior INSTANCE = new DropAllDispenseBehavior();
+    public static final MapCodec<DropAllDispenseBehavior> MAP_CODEC = MapCodec.unit(INSTANCE);
+    
+    // The constructor can be private as it contains no arguments
+    // and we construct a static instance to use.
+    private DropAllDispenseBehavior() {}
+
+    @Override
+    public DispenseBehavior.DispenseResult execute(BlockSource source, ItemStack dispensed) {
+        // Executes the dispenser behavior.
+        // There is no limit to how many items can be dispensed at once.
+        DropItemDispenseBehavior.spawnItem(source, dispensed.copy());
+
+        // On success, return what is left in the dispenser.
+        return DispenseBehavior.DispenseResult.success(ItemStack.EMPTY);
+    }
+}
+
+// In some registration method.
+Registry.register(
+    // The registry to register to.
+    BuiltInRegistries.DISPENSE_BEHAVIOR_TYPE,
+    // The identifier of the dispense behavior.
+    Identifier.fromNamespaceAndPath("examplemod", "drop_all"),
+    // The dispense behavior type to register.
+    DropAllDispenseBehavior.MAP_CODEC
+);
+```
+
+The dispense behavior can then be datagenned to `Registries#DISPENSE_BEHAVIOR` as a `List<DispenseBehavior>`:
+
+```java
+// For some world `RegistrySetBuilder` builder
+
+// Create the resource key to register to.
+public static final ResourceKey<List<DispenseBehavior>> EXAMPLE_BEHAVIOR
+    = ResourceKey.create(
+        Registries.DISPENSE_BEHAVIOR,
+        Identifier.fromNamespaceAndPath("examplemod", "example_behavior")
+    );
+
+// Add the entry to the registry builder.
+builder.add(Registries.DISPENSE_BEHAVIOR, bootstrap -> {
+    bootstrap.register(
+        EXAMPLE_BEHAVIOR
+        // A list of behaviors is provided to emulate different
+        // behaviors in different scenarios. If a behavior always
+        // succeeds or stop fails, it should be the last
+        // behavior in the list.
+        List.of(
+            EquipSulfurCubeDispenseBehavior.INSTANCE,
+            DropAllDispenseBehavior.INSTANCE
+        )
+    );
+});
+```
+
+And the JSON:
+
+```json5
+// For `data/examplemod/dispense_behavior/example_behavior.json`
+[
+    {
+        "type": "minecraft:equip_sulfur_cube"
+    },
+    {
+        "type": "examplemod:drop_all"
+    }
+]
+```
+
+An `Item` can then use this behavior by providing `$Properties#dispensed` with the `ResourceKey`:
+
+```java
+public static final Item PIG_SPAWNING_ITEM = new Item(
+    // Sets the behavior of the item when dispensed.
+    new Item.Properties().dispensed(EXAMPLE_BEHAVIOR)
 );
 ```
 
