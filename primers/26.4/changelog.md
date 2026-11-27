@@ -30,6 +30,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `ice_crevasse_replaceables`
     - `triggers_ambient_ice_block_sounds`
     - `triggers_ambient_ice_crystal_sounds`
+    - `wall_side_shape_override`
 - `minecraft:block`, `minecraft:item`
     - `jukebox_containers`
 - `minecraft:block_sound_set`
@@ -649,6 +650,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `removeChild` is removed
         - `getProfileInfoHeight` - Returns the height of the profile information display.
         - `extractPlayerFace` - Extracts the render state of the player face widget.
+        - `getTitleNarration` - Gets the narration for the player name.
     - `AbstractFriendsTab` now takes in the `Minecraft` instance
         - `BACKGROUND_LIGHT_SPRITE` - The sprite that displays a lightbulb.
         - `SPACING`, `SCROLLBAR_SPACING`, `LIST_MARGIN` are now `public` from package-private
@@ -849,6 +851,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `HumanoidModel#BABY_TRANSFORMER` is removed
 - `net.minecraft.client.model.cow.CowModel#BABY_TRANSFORMER` is removed
 - `net.minecraft.client.model.dolphin.DolphinModel#BABY_TRANSFORMER` is removed
+- `net.minecraft.client.model.effects.SpearAnimations#firstPersonAttack` can now take in a translation `double` and a `boolean` for whether to rotate the animation instead of a `HumanoidArm`
 - `net.minecraft.client.model.geom.builders`
     - `CubeDefinition#growByFactor` - Grows the cube definitions by the given XYZ scalars, centered on its original position.
     - `PartDefinition#transformCubes` - Performs a unary operator on the part's cubes.
@@ -928,6 +931,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `clouds` - The clouds render target.
         - `oitCloudDepth` is removed
         - `oitTerrainWithWaterPatchDepth` -> `waterMask`
+    - `MapRenderer#render` -> `submit`
     - `PlayerSkinRenderCache#createSkinLookup` - Looks up the player skin from the given profile.
     - `PostPass$TextureInput` now takes in a `TextureHandle` instead of an `AbstractTexture`
     - `RenderPassLayouts` - The layouts vanilla uses for their `RenderPass`es.
@@ -1166,6 +1170,9 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
 - `net.minecraft.client.renderer.entity.layers`
     - `EquipmentLayerRenderer#renderLayers` now returns an `int` for the last order used by the rendering equipment.
     - `FrostbiteOuterLayer` - Renders the outer layer of the frostbite entity.
+- `net.minecraft.client.renderer.entity.player.AvatarRenderer`
+    - `renderRightHand` -> `submitRightHand`
+    - `renderLeftHand` -> `submitLeftHand`
 - `net.minecraft.client.renderer.extract.LevelExtractor`
     - `sectionStatistics` now takes in a `BiConsumer` for adding a `DebugFact`, no longer returning anything
     - `entityStatistics` is removed, replaced by `getRenderedEntityCount`, `getTotalEntityCount`
@@ -1626,6 +1633,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `assertBlockPresent` now has an overload that takes in two `BlockPos`es that check all blocks in-between
         - `assertBlockNotPresent` now has an overload that takes in two `BlockPos`es that check all blocks in-between
         - `isNonPlayerEntity` - If the entity is not a player or non-authorative on the client.
+        - `spawnWithNoFreeWill` now has an overload that takes in the nullable `EntitySpawnReason`
     - `GameTestServer#getTestsForSelection` now takes in a `HolderLookup$Provider` instead of a `RegistryAccess`
     - `TestEnvironmentDefinition#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing`
     - `TestFunctionLoader#runLoaders` now takes in a `WritableRegistry` instead of a `Registry`
@@ -2015,6 +2023,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `isEyeInFluid` now has an overload that can take in a fluid `ResourceKey`
         - `getFallDistanceMultiplier` - How much to multiply the entity's fall distance by.
         - `visitedFluidDuringMovement` - Sets that the entity touched the given fluid while moving.
+        - `getFluidPos` - Gets the position of the largest XYZ coordinate of the tag of fluids the entity is in, or `null` if not present.
         - `$CurrentAccumulator#applyTo` replaced by `getImpulse`, returning the `Vec3` to apply to the entity's velocity
         - `$Tracker#getOrCreateCurrentAccumulator`, `getCurrentAccumulator` - Handles getting the current accumulator for the fluid.
     - `EquipmentSlot#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
@@ -2161,6 +2170,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `getTrajectoryCorrectionFactor` - How much to offset the target Y of the shot projectile to correct the trajectory for a distant target.
     - `canBreakBlockInAdventureMode` replaced by `ownerCanBreakBlock`, not one-to-one
     - `addBubbleParticles` - Spawns bubble particles based on the projectile's movement.
+- `net.minecraft.world.entity.projectile.hurtingprojectile.AbstractHurtingProjectile#killFromHeight` - Kills the projectile if it is too far above the dimension max height.
 - `net.minecraft.world.entity.projectile.throwableitemprojectile`
     - `IceBall` - The ice ball entity.
     - `Snowball` now extends `ThrowableBallProjectile`
@@ -2724,6 +2734,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `readExistingSavedData` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
         - `writeWorldGenSettings` now takes in a `HolderGetter$Provider` instead of a `RegistryAccess`
     - `SavedDataStorage` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+        - `LEGACY_DATA_VERSION` - The default version of legacy data in the storage.
     - `TagValueInput`
         - `create` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
         - `$DecodeFromFieldFailedProblem`, `$DecodeFromListFailedProblem`, `$DecodeFromMapFailedProblem`, `$UnexpectedListElementTypeProblem`, `$UnexpectedNonNumberProblem`, `$UnexpectedTypeProblem` now implement `ProblemReporter$Warning`
