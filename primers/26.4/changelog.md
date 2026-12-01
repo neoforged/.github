@@ -2176,6 +2176,10 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `Snowball` now extends `ThrowableBallProjectile`
     - `ThrowableBallProjectile` - An throwable ball-like item projectile entity.
 - `net.minecraft.world.entity.variant.SpawnConiditions#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.entity.vehicle.ContainerEntity`
+    - `chestVehicleDestroyed` no longer takes in the `Entity`
+        - Associated behavior moved to `chestVehicleRemoved`
+    - `chestVehicleRemoved` - What happens when a vehicle holding a chest is removed from the level.
 - `net.minecraft.world.entity.vehicle.minecart.AbstractMinecart#createMinecart` no longer specifies a `T` generic or the `EntityType`, instead returning the `AbstractMinecart`
 - `net.minecraft.world.inventory`
     - `CrafterSlot#isDisabled` - Returns whether the slot cannot be interacted with.
