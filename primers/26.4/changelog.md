@@ -1355,7 +1355,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `getAdvancement` - Gets a holder for the command-referenced `Advancement`.
         - `$Info` replaced by `TYPE`
     - `ResourceKeyArgument` class is removed
-    - `ResourceOrdIdArgument` is now `abstract`, taking in generics for for the original raw object passed around and the new value provided to the argument type
+    - `ResourceOrIdArgument` is now `abstract`, taking in generics for for the original raw object passed around and the new value provided to the argument type
         - The constructor no longer takes in the `CommandBuildContext`
         - `floatProvider`, `getFloatProvider` -> `ContextFloatProviderArgument#floatProvider`, `getFloatProvider`; taking in the `ContextKeySet` instead of the `CommandBuildContext`
         - `intProvider`, `getIntProvider` -> `ContextFloatProviderArgument#intProvider`, `getIntProvider`; taking in the `ContextKeySet` instead of the `CommandBuildContext`
