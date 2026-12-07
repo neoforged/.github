@@ -12,6 +12,7 @@ Thank you to:
 - @dinnerbone for information about `Updatable` in GUI elements
 - @roguelogix for help understanding the RenderPearl API
 - @j10a1n15 for catching a typo
+- @fuzss for catching a typo
 
 ## Pack Changes
 

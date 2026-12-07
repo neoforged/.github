@@ -1664,7 +1664,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `disconnectNonBlocking` - Closes the channel without awaiting.
         - `handleDisconnectionOnShutdown` - Handles the chanel disconnection when the server is shutdown.
         - `$ClientboundDisconnectPacketType` - The type of disconnect packet to send.
-    - `FriendlyByteBuf#readFixedSizeByteArray` - Reads a bute array of the given size.
+    - `FriendlyByteBuf#readFixedSizeByteArray` - Reads a byte array of the given size.
     - `PacketListener#onPacketError` -> `PacketProcessor$Handler#onPacketError`
     - `PacketProcessor`
         - `scheduleIfPossible` generic must now also be a subtype of `$Handler`
