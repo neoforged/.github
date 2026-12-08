@@ -903,7 +903,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `getProvider` - Gets the provider associated with some `ParticleOptions`.
     - `SingleQuadParticle`
         - `uvFlip`, `$UvFlip` - Determines how the UV coordinates map onto the particle texture.
-        - `$Layer` now takes in a function mapping a nullable `OitStage` to the `RenderPipeline` to use instead of the base `RenderPipeline` and a nullable `OitPipelineSet`
+        - `$Layer` now takes in a function mapping a nullable `OitStage` to the `RenderPipeline` to use instead of the base `RenderPipeline` and `OitPipelineSet`
     - `SpriteSet#size` - The number of sprites in the set.
     - `WaterCurrentDownParticle$Provider` is now a `ParticleProvider<WaterCurrentDownParticleOptions>`
 - `net.minecraft.client.player.LocalPlayer#getRidingSoundId` - An identifier representing the riding sound that should be playing.
@@ -1203,7 +1203,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `TextRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering text.
     - `VariantValuesList` - A list wrapper that only makes adding elements publicly accessible.
 - `net.minecraft.client.renderer.rendertype`
-    - `PreparedRenderType` no longer takes in the `ScissorState`, and now takes in a function mapping a nullable `OitStage` to the `RenderPipeline` to use instead of the base `RenderPipeline` and a nullable `OitPipelineSet`
+    - `PreparedRenderType` no longer takes in the `ScissorState`, and now takes in a function mapping a nullable `OitStage` to the `RenderPipeline` to use instead of the base `RenderPipeline` and `OitPipelineSet`
     - `RenderSetup`
         - `builder` now takes in a function mapping a nullable `OitStage` to the `RenderPipeline` to use instead of the base `RenderPipeline`
         - `nonOitBuilder` - A builder that provides a static `RenderPipeline` as long as the `OitStage` is null.
@@ -1227,7 +1227,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `CubeMapTexture` is replaced by `CubemapTextureProvider`
     - `CubemapTextureProvider` - A texture provider for a cubemap.
     - `Dumpable` merged into `TextureResources`
-    - `DynamicTexture` replaced by `Textureresources#from2dImage`
+    - `DynamicTexture` replaced by `TextureResources#from2dImage`
     - `ExternalTextureProvider` - Provides a texture from some `TextureHandle`.
     - `MipmappedTexture` replaced by `TextureProviderMipped2d`
     - `MissingTextureAtlasSprite#MISSING_IMAGE_WIDTH`, `MISSING_IMAGE_HEIGHT` are now `public` from `private`
@@ -2648,11 +2648,11 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - `$GenerationContext` now takes in the `HolderGetter$Provider` instead of the `RegistryAccess`
     - `StructureCheck` now takes in the `HolderGetter$Provider` instead of the `RegistryAccess`
         - `loadStructures` -> `SerializableChunkData$StructureData#parseStructureStartsWithReferenceCount`, not one-to-one
-    - `StructureSet#tryGenerateStartInChunk` - Attempts to generate the structure start in the given chunk, returning teh `StructureStart` if successful, or `null` on failure.
+    - `StructureSet#tryGenerateStartInChunk` - Attempts to generate the structure start in the given chunk, returning the `StructureStart` if successful, or `null` on failure.
     - `StructureStart`
         - `INVALID_START_ID`, `INVALID_START` are removed
         - `loadStaticStart` -> `load`, now taking in the `Structure`
-        - `isValid` is removed
+        - `isValid` is removed, replaced by checking if `StructureStart` is `null`
         - `setReferences` - Sets the number of references to the structure start.
 - `net.minecraft.world.level.levelgen.structure.pieces`
     - `PiecesContainer`

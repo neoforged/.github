@@ -11,8 +11,9 @@ Thank you to:
 - @bl4ckscor3 for `BY_ID` within enums now replaced by `EnumStreamCodec#byId`
 - @dinnerbone for information about `Updatable` in GUI elements
 - @roguelogix for help understanding the RenderPearl API
-- @j10a1n15 for catching a typo
+- @j10a1n15 for typos and clarifications
 - @fuzss for catching a typo
+- @cassiancc for typos and clarifications
 
 ## Pack Changes
 
