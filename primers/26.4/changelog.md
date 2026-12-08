@@ -1,0 +1,2834 @@
+# Changelog
+
+The following is a non-exhaustive changelog of the differences from 26.3 to 26.4.
+
+## Environment Attribute Changes
+
+- `minecraft:visual/has_sky_occluder` - Whether the sky occluder is enabled, occluding the sky box with the fog color up to a certain angle.
+
+## Tag Changes
+
+- `minecraft:biome`
+    - `is_cave`
+    - `generated_in_below_zero_retrogen`
+    - `spawns_cold_variants_underground`
+- `minecraft:block`
+    - `ice_cave_ore_replaceables`
+    - `large_icicle_replaceable`
+    - `melts_icicle_above`
+    - `drop_down`
+    - `pathfinding/avoid_in_air`
+    - `pathfinding/damage_cautious`
+    - `pathfinding/damaging`
+    - `pathfinding/drop_down`
+    - `pathfinding/leaves`
+    - `pathfinding/open`
+    - `pathfinding/powder_snow`
+    - `pathfinding/rails`
+    - `pathfinding/sticky`
+    - `face_occluding_ice_blocks`
+    - `ice_crevasse_replaceables`
+    - `triggers_ambient_ice_block_sounds`
+    - `triggers_ambient_ice_crystal_sounds`
+    - `wall_side_shape_override`
+- `minecraft:block`, `minecraft:item`
+    - `jukebox_containers`
+- `minecraft:block_sound_set`
+    - `sounds_wooden`
+- `minecraft:damage_type`
+    - `no_hurt_sound`
+    - `cannot_hurt_perching_ender_dragon`
+- `minecraft:entity_type`
+    - `does_not_break_brittle_ice`
+    - `freeze_immune_entity_types` -> `immune_to_freezing`
+    - `ignores_poison_and_regen` split into `immune_to_poison`, `immune_to_regeneration`
+    - `immune_to_weakness`
+    - `immune_to_wither`
+- `minecraft:fluid`
+    - `water`, `lava` marked as deprecated
+    - `swimmable`
+- `minecraft:item`
+    - `sheep_wool_dyes`
+    - `frostbite_preferred_weapons`
+    - `knocks_back_players_even_with_zero_damage`
+    - `sulfur_cube_archetype/cold`
+
+## Source Changes
+
+- `assets/minecraft/shaders/core`
+    - `blit_depth.fsh` -> `blit_depth_bounds.fsh`
+    - `clouds.fsh` split into `clouds.fsh` for non-OIT, and `blit_clouds.fsh` for OIT
+    - `rendertype_water_mask.fsh` no longer includes `minecraft:dynamictransforms.glsl`
+    - `screenquad.vsh` replaced by `screentriangle.vsh`
+    - `sky_occluder` - Handles occlusion of the skybox up to a given angle with the fog color.
+    - `terrain.fsh` now takes in a `sampler2D` for the water mask if `CHECK_WATER_MASK` is set
+    - `terrain.vsh` position, color, and UV coordinates are now packed into a `usamplerBuffer` offset by an `ivec2`
+- `assets/minecraft/shaders/include`
+    - `chunksection.glsl$ChunkSection` now takes in an `ivec2` for the buffer start offsets for the terrain
+    - `fullscreen_triangle.glsl` - A helper for computing the fullscreen triangle position.
+    - `oit_add_transmittance.glsl#addTransmittance` now takes in the device depth value
+    - `oit_sample.glsl`
+        - `sampleColorForAccumulation` now takes in the device depth value
+            - The overload remains for no device depth, passing in the Z frag coordinate
+        - `sampleTransmittance` no longer takes in the `ivec2` position
+    - `sample_lightmap.glsl#sample_lightmap` now has an overload that takes in a `vec2` instead of a `ivec2`
+- `com.mojang.blaze3d.audio`
+    - `Library#getChannelDebugString` now takes in a `DebugFact`, returning nothing
+    - `Listener#update` - Updates the position and direction of the listener.
+- `com.mojang.blaze3d.pipeline`
+    - `PipelineBuilder#compilePipeline` now takes in a `RenderPassLayout$Subpass`
+    - `PipelineCache` now takes in a `PipelineBuilder` instead of the `GpuDevice`
+        - `insert` now takes in the `$Key` instead of the `RenderPipeline`
+        - `get` now takes in a `RenderPassLayout$Subpass`
+            - It can optionally also take in only the `$Key`
+        - `$Key` - An identifier representing a pipeline used within a specific subpass.
+    - `RenderTarget#blitAndBlendToTexture` no longer takes in the `GpuTextureView` for the output depth
+- `com.mojang.blaze3d.platform`
+    - `NativeLibrariesBootstrap#isVulkanLoaderAvailable` -> `VulkanBackend#isVulkanLoaderAvailable`, now `private` from `public`
+    - `Window` constructor now requires the `int` maximum window size
+        - `isWayland` - If the display protocol uses Wayland.
+        - `show` - Shows and syncs the window associated with the stored handle.
+        - `setNeedsBorderlessFullscreenPadding` - Sets whether the borderless fullscreen view needs padding to render properly.
+- `com.mojang.blaze3d.systems`
+    - `RenderSystem`
+        - `MINIMUM_ATLAS_TEXTURE_SIZE` -> `GlHeuristics#MINIMUM_SUPPORTED_MAX_TEXTURE_SIZE`
+        - `enableScissorForRenderTypeDraws` -> `ScissorState#enable`
+        - `disableScissorForRenderTypeDraws` -> `ScissorState#disable`
+        - `getScissorStateForRenderTypeDraws` is removed
+        - `getPipelineBuilder` - Returns the compiler for the `RenderPipeline`s.
+        - `isMultidrawIndirectAvailable` - Whether multidraw indirect calls are available to use for the GPU device.
+        - `getCompiledPipelineNullable`, `getCompiledPipeline` now take in the `RenderPassLayout$Subpass`
+    - `ScissorState` -> `com.mojang.renderpearl.util.ScissorState`
+- `com.mojang.blaze3d.vertex`
+    - `DefaultVertexFormat#CHUNK_BUFFER_OFFSETS_SEMANTIC_NAME` - The name for the chunk buffer offsets.
+    - `MeshData`
+        - `decodeQuadCentroidsFromPerFaceData` - Pulls the centroids of the per-face quad data and writes them to the output.
+        - `sortQuads` now takes in a `ChunkSectionLayer`
+        - `$DrawState` no longer takes in the `VertexFormat`
+    - `PulledFormats` - A utility containing terrain size and offset constants.
+    - `QuadInstance`
+        - `getColor` no longer takes in the `int` vertex, instead now returning one global value
+            - Original method replaced by `getBrightness`, returning a `short` instead of an `int`
+        - `setColor` replaced by `setBrightness`, taking in a `short` instead of an `int`
+            - `setColor` still exists, but only sets one color instead of per vertex
+        - `multiplyColor` is removed
+        - `scaleColor` replaced by `scaleBrightness`
+    - `SectionBufferBuilder` - A buffer builder for a section, writing baked quads.
+    - `VertexConsumer#putBlockBakedQuad` replaced by `SectionBufferBuilder#addQuad`
+- `com.mojang.realmsclient.gui.screens.AbstractRealmsCodeScreen#MENU_LIST_BACKGROUND` -> `Screen#MENU_LIST_BACKGROUND`
+- `com.mojang.renderpearl.api.commands`
+    - `CommandEncoder`
+        - `clearColorAndDepthTextures(GpuTexture, Vector4fc, GpuTexture, double, int, int, int, int, int)` is removed
+        - `writeToTexture(GpuTexture, NativeImage, ...)` -> `NativeImage#writeToGpuTexture`
+        - `copyTextureToBuffer` no longer takes in a `Runnable` callback
+        - `createRenderPass` now takes in a `RenderPassLayout`
+            - There is also an overload that takes in the `RenderPassLayout` along with some `GpuTextureView` attachments
+        - `clearStencilTexture` - Clears the stencil of the provided depth `GpuTexture` with the given `byte` value.
+    - `RenderPass`
+        - `MAX_VERTEX_BUFFERS` -> `CompiledRenderPipeline$CreateInfo#MAX_VERTEX_BUFFERS`, now eight from sixteen
+        - `layout` - The layout used by the pass.
+        - `activeSubpass` - Returns the current subpass of the layout drawing.
+        - `nextSubpass` - Sets up the next subpass to draw.
+        - `setUniform` now has an overload that only takes in the `String` name and `GpuTextureView`
+        - `setViewport` - Sets the viewport of the window to render within.
+        - `drawMultipleIndexed` no longer takes in the default `GpuBuffer` and `IndexTyp`
+        - `$Draw` no longer takes in the `int` slot, vertex and index `GpuBuffer`, and the `IndexType`
+        - `$RenderArea` now has an overload that only takes in the `GpuTextureView`
+    - `RenderPassDescriptor` now takes in a `RenderPassLayout` and a list of `$Attachment`s instead of list of color `$Attachment`s and the depth `$Attachment`
+        - `builder` now takes in a `RenderPassLayout`
+            - Also an overload that only takes in the `RenderPassLayout`
+        - `$Attachment` no longer has a generic for the clear value, instead using `$Attachment$ClearValue`
+            - The constructor also takes in `boolean`s for loading and storing the generated values of the image across passes
+            - `$ClearValue` - A record that specifies the clear color, depth, and stencil values.
+        - `$Builder` is now `public` from `private`, taking in a `RenderPassLayout`
+            - `withColorAttachment` replaced by `withAttachment` for a `RenderPassLayout` with color
+            - `withUnusedColorAttachment` replaced by `withAttachmentDontLoadDontStore` for a `RenderPassLayout` without a color
+            - `withDepthAttachment` replaced by `withAttachment` for a `RenderPassLayout` with depth
+            - `withRenderArea` replaced by `build` taking in the `RenderPass$RenderArea`
+- `com.mojang.renderpearl.api.device`
+    - `DeviceFeatures#dxgiSurface` - Whether the DirectX Graphics Interface (DXGI) is available as an intermediate library.
+    - `DeviceLimits`
+        - `maxColorAttachments` replaced by `RenderPassLayout#MAX_COLOR_ATTACHMENTS`
+        - `maxTexelBufferElements` - The maximum number of texels (stored data) allowed in a buffer.
+    - `GpuBackend#createDevice` now takes in the application `String` name and `int` version
+    - `GpuDebugOptions` now takes in `boolean`s for whether the shaders are currently being debugged (i.e., if renderdoc is attached), and whether the passed in data heading towards the GPU should be strictly validated (i.e., if the game is running in an IDE)
+    - `GpuDevice`
+        - `createSpvModule` - Creates the `SpvModule` representing the compiled shader.
+        - `compilePipeline` now only takes in a `CompiledRenderPipeline$CreateInfo`, returning the raw `CompiledRenderPipeline$Pending` instead of a `CompletableFuture`
+        - `createSurface` now takes in a `boolean` for whether the DXGI surface should be used as the intermediate library.
+    - `GpuSurface#isDXGI` - Whether the surface uses the DirectX Graphics Interface (DXGI).
+- `com.mojang.renderpearl.api.pipeline`
+    - `ColorTargetState#format` replaced by `RenderPassLayout#attachmentFormats`
+    - `DepthStencilState` can now take in a `StencilTest` that indicates how the stencil should behave when enabled
+    - `RenderPassLayout` - A layout defining the attachments (e.g., color, depth, stencil) and subpasses used by a `RenderPass`.
+    - `RenderPipeline` -> `com.mojang.blaze3d.pipeline.RenderPipeline`
+        - The constructor no longer takes in the `int` sort key
+        - `getSortKey` -> `GuiPipeline#getSortKey`
+        - `updateSortKeySeed` -> `GuiPipeline#updateSortKeySeed`
+        - `fromSnippets` - Constructs a new `RenderPipeline` from the given snippets.
+        - `$Builder#withVertexBinding` can now take in a nullable `VertexFormat`
+    - `ShaderSource` -> `com.mojang.blaze3d.pipeline.ShaderSource`
+    - `ShaderType`
+        - `byLocation` is removed
+        - `idConverter` is removed, replaced by `getExtension`
+        - `getExtension` - Returns the extension of the shader type.
+    - `StencilTest` - How the stencil should behave for front and back-facing polygons when testing and modifying each pixel.
+    - `UniformType$INPUT_ATTACHMENT` - A uniform type representing some input attachment (e.g., color, depth, stencil). 
+- `com.mojang.renderpearl.api.vertex`
+    - `VertexFormat` -> `com.mojang.blaze3d.vertex.VertexFormat`
+    - `VertexFormatElement` -> `com.mojang.blaze3d.vertex.VertexFormatElement`
+- `com.mojang.renderpearl.backend.api`
+    - `BackendRenderPipeline$CreateInfo` -> `CompiledRenderPipeline$CreateInfo`
+        - The constructor now takes in the list of `SpvModule` shaders used instead of `$Shader`s, a list of `$Uniform`s instead of `BindGroupLayout$UniformDescription`s, and the `RenderPassLayout$Subpass`
+        - `$Shader` is removed
+        - `$Uniform` - A intermediate uniform to compile.
+    - `CommandEncoderBackend`
+        - `clearColorAndDepthTextures(GpuTexture, Vector4fc, GpuTexture, double, int, int, int, int, int)` is removed
+        - `copyTextureToBuffer(GpuTexture, GpuBuffer, long, Runnable, int)` is removed
+        - `copyTextureToBuffer` no longer takes in a `Runnable` callback
+        - `clearStencilTexture` - Clears the stencil of the provided depth `GpuTexture` with the given `byte` value.
+    - `GpuDeviceBackend#createSurface` now takes in a `boolean` for whether the DXGI surface should be used as the intermediate library.
+    - `GpuSurfaceBackend#isDXGI` - Whether the surface uses the DirectX Graphics Interface (DXGI).
+    - `RenderPassBackend`
+        - `nextSubpass` - Sets up the next subpass to draw.
+        - `setViewport` - Sets the viewport of the window to render within.
+    - `SpvModule` -> `.renderpearl.api.pipeline.SpvModule`
+        - `name` - The name of the shader.
+        - `entryPoint` - The name of the starting method (`PipelineBuilder` hardcodes this to "main").
+        `$Descriptor#inputAttachmentIndex` - The index of the associated input attachment.
+- `com.mojang.renderpearl.backend.opengl`
+    - `BufferStorage` class is now package-private from `public`
+        - `createBuffer` now takes in the `GlDevice`
+    - `DirectStateAccess` now takes in the `GlStateManager`
+        - `stateManager` - The manager for OpenGL's current state.
+        - `create` now takes in the `GlStateManager`
+        - `bindFrameBufferTextures` now takes in an `int` for the stencil handle and an optional `int` for the mip level of the stencil texture (otherwise uses the color mip level)
+        - `$Core`, `$Emulated` now take in the `GlStateManager`
+    - `FrameBufferAttachment#getFormat` - The format of the associated attachment data.
+    - `FrameBufferCache` now takes in the `GlStateManager`
+    - `GlBuffer` class is now package-private from `public`
+        - The constructor now takes in the `GlDevice`
+        - `$Direct` is now package-private from `public`
+            - The constructor now takes in the `GlDevice`
+    - `GlConst#toGl` now has an overload that takes in a `StencilTest$Op` to convert to its associated OpenGL identifier
+    - `GlCommandEncoder`
+        - `awaitSubmit` is now package-private from `public`
+        - `beginSubpass` - Draws the subpass to the associated framebuffer.
+    - `GlDevice#stateManager` - The manager for OpenGL's current state.
+    - `GlGlobalState` - A state for the current window and context to use.
+    - `GlPipelineRecompiler` now takes in the `GlStateManager` and a `boolean` for whether the shaders are currently being debugged
+        - `decompileShaders` now returns a map of `SpvModule`s to `String`s instead of `BackendRenderPipeline$CreateInfo$Shader`s to `String`s
+        - `compileProgram` now takes in a map of `SpvModule`s to `String`s instead of `BackendRenderPipeline$CreateInfo$Shader`s to `String`s
+    - `GlProgram#setupBindGroupLayouts` now takes in a `GlStateManager` and a list of `CompiledRenderPipeline$CreateInfo$Uniform`s instead of `BindGroupLayout$UniformDescription`s
+        - `uniformCount` replaced by `maxUniformBinding`
+    - `GlQueryPool` now takes in the `GlDevice`
+    - `GlRenderPass` now takes in a `RenderPassLayout` instead of a `int` color attachment count
+        - `vertexBuffers` is now an array of size 8 instead of 16
+    - `GlSampler` now takes in the `GlDevice`
+    - `GlStateManager` is now an instance class instead of a static holder
+        - All `static` fields and most methods are now instance fields and methods
+        - `IS_MACOS` -> `PlatformUtil#IS_MACOS`, now `public` from `private`
+        - `_scissorBox` is removed
+        - `glGetProgrami` is removed
+        - `glAttachShader`, `glDeleteShader`, `glCreateShader` are removed
+        - `glCompileShader`, `glGetShaderi` are removed
+        - `glCreateProgram`, `glDeleteProgram`, `glLinkProgram` are removed
+        - `_glGetUniformLocation`, `_glUniform1i`, `_glBindAttribLocation` are removed
+        - `_glGenVertexArrays`, `_glBindBuffer`, `_glBindVertexArray` are removed
+        - `_glBufferData`, `_glBufferSubData`, `_glMapBufferRange`, `_glUnmapBuffer` are removed
+        - `_glBlitFrameBuffer`, `glGenFramebuffers` are removed
+        - `_glFramebufferTexture2D`, `_glReadBuffer` are removed
+        - `glBlendFuncSeparate`, `glBlendEquationSeparate` are removed
+        - `glGetShaderInfoLog`, `glGetProgramInfoLog` are removed
+        - `_polygonMode` is removed
+        - `_enableColorLogicOp`, `_disableColorLogicOp`, `_logicOp` are removed
+        - `_texParameter`, `_getTexLevelParameter` are removed
+        - `_texImage2D`, `_texSubImage2D` are removed
+        - `_viewport` is removed
+        - `_vertexAttribPointer`, `_vertexAttribIPointer`, `_enableVertexAttribArray` are removed
+        - `_drawElements`, `_drawArrays` are removed
+        - `_pixelStore`, `_readPixels` are removed
+        - `_getError` is removed
+        - `_getString`, `_getInteger` are removed
+        - `_glFenceSync`, `_glClientWaitSync`, `_glDeleteSync` are removed
+    - `GlTexture` class is now package-private from `public`
+        - The constructor now takes in the `GlDevice`
+    - `GlTextureView` now takes in the `GlDevice`
+    - `GlTransientMemory` class is now package-private from `public`
+        - `device` - The OpenGL device.
+        - `encoder` is now `protected` from package-private
+        - `$TransientGpuBuffer` now takes in the `GlDevice`
+    - `Uniform`
+        - `$Utb` now takes in the `GlStateManager`
+        - `$InputAttachment` - A uniform that represents some input attachment (e.g., color, depth, stencil).
+- `com.mojang.renderpearl.backend.vulkan`
+    - `D3D12GpuSurface` - The surface implementation for Direct3D 12.
+    - `DescriptorPool` - Maintains a pool of descriptors, analogous to VkDescriptorPool.
+    - `RenderPassCache` - A cache for getting or creating render passes.
+    - `VulkanConst#toVk` now has an overload that takes in a `StencilTest$Op` to convert to its associated Vulkan identifier
+    - `VulkanDevice#renderpassCache` - A cache for render passes
+    - `VulkanFeatureSets`
+        - `DYNAMIC_RENDERING_FEATURES_STRUCT` is removed
+        - `DXGI_FEATURESET` - The feature set for the DirectX Graphics Infrastructure (DXGI).
+    - `VulkanInstance` now takes in the application `String` name and `int` version
+    - `VulkanRenderPass` no longer takes in a `boolean` for if the pass has depth
+    - `VulkanRenderPipeline` now takes in a list of `CompiledRenderPipeline$CreateInfo$Uniform`s instead of `BindGroupLayout$UniformDescription`s, and now takes in a single `long` pipeline handle instead of two `long`s for the with depth and without depth pipelines
+        - `descriptorSetLayout` - The handle of the descriptor set layout.
+        - `uniforms` now returns a list of `CompiledRenderPipeline$CreateInfo$Uniform`s instead of `BindGroupLayout$UniformDescription`
+        - `maxUniformBinding` - The maximum number of uniform bindings used by the pipeline.
+        - `withDepthPipeline`, `withoutDepthPipeline` replaced by `vkPipeline`
+    - `VulkanUtils`
+        - `hasBit` - Checks if the bit field has the provided index set.
+        - `putArgb` -> `putRGBA`
+- `com.mojang.renderpearl.frontend`
+    - `FrontendCommandEncoder` now takes in the `FrontendGpuDevice` instead of the `GpuDeviceBackend`
+    - `FrontendRenderPass` now takes in the `renderPassLayout` and list of `GpuTextureView`s for the attachments instead of a `boolean` for the depth attachment, and the `FrontendGpuDevice` instead of the `GpuDeviceBackend`
+    - `FrontendRenderPipeline` now takes in an `IntList` for the used vertex buff slots instead of a list of `VertexFormat`s, a list of `CompiledRenderPipeline$CreateInfo$Uniform`s instead of `BindGroupLayout$UniformDescription`, and the `RenderPassLayout$Subpass`
+- `com.mojang.renderpearl.frontend.shaders`
+    - `GlslCompiler` -> `com.mojang.blaze3d.pipeline.GlslCompiler`
+        - The constructor no longer takes in any `boolean`s
+        - `compileToSpv` now takes in the `DeviceInfo`, returning a `ByteBuffer` instead of the `SpvModule`
+    - `PipelineBuilder` -> `com.mojang.blaze3d.pipeline.PipelineBuilder`
+        - The constructor now takes in a `GpuDevice` instead of the `GpuDeviceBackend`
+        - `compilePipeline` now has an overload that doesn't take in the `Executor`, instead directly returning the `CompiledRenderPipeline$Pending`
+    - `PipelineValidator` - A helper for validating the information used to compile a pipeline.
+    - `SPIRVModule` now takes in `String`s for the shader name and entrypoint method
+    - `SpvUtil`
+        - `executionModel` - The execution model that the shader is used for (i.e., vertex, fragment).
+        - `validationErrorString` - Converts the result `int` to its string representation.
+- `com.mojang.renderpearl.util.PlatformUtil` - A utility for determining the platform metadata.
+- `com.mojang.renderpearl.util.dx`
+    - `COMUnknown` - Allows clients to get pointer interfaces and manage object existences, analogous to [IUnknown](https://learn.microsoft.com/en-us/windows/win32/api/unknwn/nn-unknwn-iunknown).
+    - `DXConst` - Constants for values used by the DirectX API.
+    - `DXUtils` - Utilities for handling any failure results of the DXGI.
+    - `IID` - The interface identifier uniquely representing some type in the DirectX API.
+    - `OutPtrHelper` - A helper for allocating pointers to some type.
+    - `Win32Handle` - A representation of the win32 handle, analogous to [handleapi.h](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/).
+- `com.mojang.renderpearl.util.dx.d3d12` - Analogous to [d3d12.h](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/).
+    - `D3D12CommandAllocator` - Graphics storage allocations for commands, analogous to ID3D12CommandAllocator.
+    - `D3D12CommandQueue` - Method for submitting command lists and instrumenting the queue, analogous to ID3D12CommandQueue.
+    - `D3D12CommandQueueDesc` - Describes a command queue, analogous to D3D12_COMMAND_QUEUE_DESC.
+    - `D3D12Device` - A virtual adapter to the GPU, allowing for the creation of resources, analogous to ID3D12Device.
+    - `D3D12DeviceChild` - An object that provides access back to the device object it was created against, analogous to ID3D12DeviceChild.
+    - `D3D12Fence` - An object used for synchronization between the CPU and GPUs, analogous to ID3D12Fence.
+    - `D3D12GraphicsCommandList` - A list of graphics commands for rendering, analogous to ID3D12GraphicsCommandList.
+    - `D3D12HeapProperties` - Describes the heap properties, analogous to D3D12_HEAP_PROPERTIES.
+    - `D3D12Object` - An object to associate private data and annotate object names, analogous to ID3D12Object.
+    - `D3D12Pageable` - An object that indicates any implementation encapsulates some amount of GPU-accessible memory, but not whether the application can manipulate the object's residency, analogous to ID3D12Pageable.
+    - `D3D12Resource` - An object able to read and write to the heap of the CPU and GPU, analogous to ID3D12Resource.
+    - `D3D12ResourceDesc` - Describes a resource, analogous to D3D12_RESOURCE_DESC.
+- `com.mojang.renderpearl.util.dx.dxgi` - Analogous to [Dxgi.h](https://learn.microsoft.com/en-us/windows/win32/api/dxgi).
+    - `DXGIAdapter` - A display subsystem, analogous to IDXGIAdapter.
+    - `DXGIDeviceSubObject` - Inherited from objects tied to the device to retrieve its pointer, analogous to IDXGIDeviceSubObject.
+    - `DXGIFactory5` - A factory for generating DXGI objects with features up to DXGI 1.5, analogous to IDXGIFactory5.
+    - `DXGIObject` - An object to associate private data and getting the parent object, analogous to IDXGIObject.
+    - `DXGISampleDesc` - Describes multi-sampling parameters for a resource, analogous to DXGI_SAMPLE_DESC.
+    - `DXGISwapchain3` - An object that implements surfaces for storing rendered data before presenting to some output with features up to DXGI 1.4, analogous to IDXGISwapChain3.
+    - `DXGISwapchainDesc1` - Describes a swap chain for DXGI 1.2+, analogous to DXGI_SWAP_CHAIN_DESC1.
+- `net.minecraft`
+    - `CrashReportCategory#formatLocation` -> `CrashReportUtil#formatLocation`
+    - `CrashReportUtil` - A utility for formatting the crash report details.
+    - `SharedConstants`
+        - `DEBUG_ORE_VEINS`, `DEBUG_DISABLE_ORE_VEINS` are removed
+        - `DEBUG_AQUIFERS`
+        - `DEBUG_LARGE_DRIPSTONE` -> `DEBUG_LARGE_SPELEOTHEM`
+        - `DEBUG_SUBTITLES` is removed
+        - `DEBUG_DISABLE_BELOW_ZERO_RETROGENERATION` is removed
+        - `DEBUG_DISABLE_RUNTIME_MONOMORPHIZATION` - When enabled, the debug flag that disables the monomorphization of a polymorphic class.
+        - `DEBUG_DUMP_RUNTIME_MONOMORPHIC_CLASSES` - When enabled, dumps the monomorphized class to a file.
+        - `IS_RUNNING_IN_IDE` -> `DevUtil#IS_RUNNING_IN_IDE`
+        - `ILLEGAL_FILE_CHARACTERS` -> `FileUtil#ILLEGAL_FILE_CHARACTERS`
+    - `SystemReport#setVersionDetails` - Sets the version information of the game.
+- `net.minecraft.advancements`
+    - `Advancement#validate` no longer takes in the `HolderGetter$Provider`
+    - `AdvancementHolder#wrap` - Transforms a `Holder$Reference` into an `AdvancementHolder`.
+- `net.minecraft.advancements.predicate`
+    - `ItemPredicate$Builder#of` now has an overload that takes in a `HolderSet<Item>`
+    - `EntityEquipmentPredicate` now takes in an optional `ItemPredicate` for the saddle an entity has on
+        - `$Builder#saddle` - Tests the item in `EquipmentSlot#SADDLE`
+    - `MinMaxBounds` generic no longer has to extend `Number`
+        - `$Bounds` generic no longer has to extend `Number`
+            - `createMapCodec` - Creates a map codec for the min max bounds of the element.
+            - `fromReader` -> `fromNumberReader`
+    - `StatePropertiesPredicate`
+        - `EMPTY` - An empty properties predicate that always returns true.
+        - `$Builder#build` now returns the raw `StatePropertiesPredicate` instead of an optional-wrapped value.
+- `net.minecraft.advancements.predicates.entity.EntitySubPredicates#bootstrap` now takes in a `WritableRegistry`, returning nothing
+- `net.minecraft.advancements.triggers.CriteriaTriggers#bootstrap` is removed
+- `net.minecraft.client`
+    - `Camera`
+        - `getFogType` - Gets the fog type occluding the camera view.
+        - `getFluidInCamera` -> `calculateFogType`, now `private` from `public`
+    - `InputType#KEYBOARD_SELECTION` - For when an element was selected during arrow key navigation (i.e., when the focus is not on an input captured element).
+    - `Minecraft`
+        - `localProfileResolver` - Gets the resolver that retrieves information from the client instance.
+        - `canUseRestrictedDebugFeatures` - Whether debug mode is enabled or the game is running in an integrated development environment.
+    - `MouseHandler`
+        - `refreshMouseState` - Refreshes the mouse location when grabbed based on the window size.
+        - `onDrop` no longer takes in the `long` window handle
+        - `resetInputTypeAnchor` - Resets the input anchor coordinates to the XY mouse position.
+        - `onInputTypeChanged` - Handles when the last input type changes.
+        - `isLeftPressed`, `isMiddlePressed`, `isRightPressed` are removed
+        - `xpos`, `ypos` are removed
+    - `OptionInstance`
+        - `$AltEnum` now takes in a function for a `$ButtonFactory` instead of a `$CycleableValueSet$ValueSetter`
+        - `$ButtonFactory` - A factory to create a button widget for some option.
+        - `$ClampingLazyMaxIntRange` now implements `$SliderableValueSet` and `$CycleableValueSet` instead of `$SliderableOrCyclableValueSet`
+        - `$CycleableValueSet#valueSetter`, `$ValueSetter` are removed
+        - `$Enum` now takes in a function for a `$ButtonFactory`
+        - `$LazyEnum` now takes in a function for a `$ButtonFactory`
+        - `$SliderableOrCyclableValueSet` is removed
+        - `$ValueSet#createButton` replaced by `buttonFactory`, not one-to-one
+            - `createButton` moved to `$ButtonFactory#createButton`, now taking in the `OptionInstance`
+    - `Options`
+        - `keySocialInteractions` -> `keyOtherPlayers`
+        - `keyDebugEnvironmentAttributeOptions` - Opens the debug environment attributes options screen.
+        - `keyRepeatRecipeOrTrade` - Repeats the last recipe book craft or merchant trade in a GUI.
+        - `preferDXGIPresent` - Whether the graphics library used should be the DirectX Graphics Interface (DXGI) when present.
+        - `extractRenderState` - Extracts the render state of the options.
+        - `improvedFog` - Whether to use the improved fog settings (i.e., separate sky pass).
+    - `PresenceSharing#getSprites` - Returns the sprites used for each presence setting.
+    - `StringSplitter`
+        - `$FlatComponents` now takes in a `Deque` instead of a `List`
+            - `charAt` is removed
+            - `splitAt` now takes in the `ComponentCollector`, returning nothing
+            - `getRemainder` now takes in the `ComponentCollector`, returning nothing
+            - `findNextLineBreak` - Finds the next line break in the current text.
+        - `$LineBreakFinder`
+            - `resetForNewLine` - Resets the finder for a new line.
+            - `getSplitCodepoint` - Returns the codepoint of the found linebreak.
+- `net.minecraft.client.color.ColorLerper#MUSIC_NOTE_COLORS` -> `MUSIC_NOTE_DYES`
+- `net.minecraft.client.color.item.ItemTintSources#bootstrap` now takes in the client `WritableRegistry`, returning nothing
+- `net.minecraft.client.core.registries`
+    - `BuiltInClientRegistries` - The client vanilla registries.
+    - `ClientRegistries` - The identifiers for the client vanilla registries.
+- `net.minecraft.client.data.models.BlockModelGenerators`
+    - `Z_ROT_180` - A mutator that rotates the model 180 degrees around the Z axis.
+    - `createAmethystCluster` -> `createCrystalCluster`
+    - `createIceCrystal` - Creates the model for the ice crystal.
+    - `createIcicle` - Creates the model for the icicle.
+    - `createFrostedIce` -> `createCrackingIce`, now taking in the associated `Block`
+    - `createBrittleIce` - Creates the model for brittle ice.
+    - `createSmoothStoneSlab` replaced by `createDoubleSlab`, taking in the base and slab `Block` variants
+- `net.minecraft.client.data.models.model`
+    - `ModelTemplates`
+        - `ICICLE`, `ICICLE_BASE` - Templates for the icicle block.
+        - `CUBE_TOP` is removed
+    - `TexturedModel#CUBE_TOP` is removed
+- `net.minecraft.client.gui`
+    - `Gui#update` now takes in the `DeltaTracker`
+    - `GuiGraphicsExtractor`
+        - All methods that took in a `RenderPipeline` now take in a `GuiPipeline`
+        - `deltaTracker` - The time delta tracker.
+        - `mouseX`, `mouseY` - The mouse coordinates as long as the mouse is not supressed.
+        - `extractWithoutMouse` - Runs some runnable with the mouse surpressed, typically for extraction.
+        - `partialTicks` - The partial tick of the game.
+        - `extractDeferredElements` no longer takes any arguments
+        - `setTooltipForNextFrame` now has an overload that can take in the `ClientTooltipPositioner` and an `int` for where to add an empty line between the tooltips
+        - `tooltip` now can take in an `int` for where to add an empty line between the tooltips
+    - `GuiPipeline` - A wrapped `RenderPipeline` used for rendering within a GUI.
+    - `Hud` now implements `Renderable` and `Updatable`
+        - `extractRenderState` no longer takes in the `DeltaTracker`
+- `net.minecraft.client.gui.components`
+    - `AbstractButton#extractContents` no longer takes in the `int` mouse XY and `float` partial tick
+    - `AbstractContainerWidget`
+        - `allowTabNavigationInside` - Whether tab navigation can be used to navgiate through the container's elements.
+        - `getNarratedChild` - Returns the hovered element on a keyboard narration trigger if present, otherwise the focused element.
+    - `AbstractCycleButton` - An abstract class for creating a button that can cycle through some values.
+    - `AbstractScrollArea`
+        - `extractScrollbar` no longer takes in the `int` mouse XY
+        - `$ScrollbarSettings#backgroundSprite` is now nullable
+    - `AbstractSelectionList` now implements `Updatable`
+        - `INWORLD_MENU_LIST_BACKGROUND` -> `Screen#INWORLD_MENU_LIST_BACKGROUND`
+        - `extractListItems`, `extractItem` no longer take in the `int` mouse XY and `float` partial tick
+        - `narrateListElementPosition` is removed
+        - `$Entry#extractContent` no longer takes in the `int` mouse XY and `float` partial tick
+    - `AbstractTextAreaWidget#extractContents` no longer takes in the `int` mouse XY and `float` partial tick
+    - `AbstractWidget`
+        - `visible` is now `protected` from `public`
+        - `isVisible`, `setVisible` - Handles the visibility of the widget.
+        - `extractTooltipForNextRenderPass` no longer takes in the `int` mouse XY
+        - `extractWidgetRenderState` no longer takes in the `int` mouse XY and `float` partial tick
+        - `onStopHovering` - Runs when the element is no longer being hovered over.
+        - `isHoveredOrFocused` replaced by `isHighlighted`
+        - `updateTooltipNarration` - Updates the narration of the tooltip.
+        - `areCoordinatesInRectangle` is now `protected` from `private`
+    - `BossHealthOverlay` now implements `Renderable`
+    - `Button$Builder` now takes in a generic that extends the `Button$Builder`
+        - The constructor is now `protected` from `private`
+        - All fields are now `protected` from `private`
+        - All methods now return the generic instead of the builder instance
+        - `tooltip` now has an overload that takes in a `Component`
+    - `ChatComponent`
+        - `extractRenderState` no longer takes in the `int` mouse XY
+        - `$DisplayMode#showRestrictedPrompt` replaced by `restrictedPrompt`, not one-to-one
+        - `$RestrictedPrompt` - A record that holds the message to display when the chat is in a specific mode.
+    - `CommandSuggestions` now implements `Renderable`
+        - `mouseClicked` now takes in the `MouseButtonEvent` instead of the `int` XY location
+        - `extractRenderState`, `extractSuggestions` no longer take in the `int` mouse XY
+        - `$SuggestionList` now implements `Renderable`
+            - `extractRenderState` no longer takes in the `int` mouse XY
+    - `CycleButton` has been split into `CycleButton` and `AbstractCycleButton`
+        - `CycleButton` now extends `AbstractCycleButton`
+        - The constructor no longer takes in the `Component` message
+        - `createLabelForValue` is now `protected` from `private`
+        - `createFullName` is now `protected` from `private`
+        - `$Builder` now extends `AbstractCycleButton$Builder`
+        - `$OnValueChange` -> `AbstractCycleButton$OnValueChange`
+        - `$ValueListSupplier` -> `AbstractCycleButton$ValueListSupplier`
+    - `DebugScreenOverlay` now implements `Renderable`
+        - `clearColumnCache` - Clears the contents of the debug columns displayed on the sides of the window.
+    - `EditBox`
+        - `isVisible`, `setVisible` -> `AbstractWidget#isVisible`, `setVisible`
+        - `setMaxWidth` - Sets the maximum width of the edit box.
+        - `setCanChangeValue` - Sets whether the text in the edit box can be changed.
+    - `FriendsButton` now extends `SpriteIconButton`
+    - `ItemDisplayWidget#extractTooltip` is removed
+    - `ItemTabButton` - A tab button that has an `ItemStack` for an icon.
+    - `LoadingButton` - A button that displays a sprite, displaying a loading icon after press if set.
+    - `MultiLineEditBox#setTextColor` - Sets the text color.
+    - `PlainTextButton` now has an overload that takes in `$CreateNarration`
+    - `PlayerFaceWidget` now takes in an `int` border around the widget
+    - `PlayerTabOverlay` now implements `Renderable`
+        - `extractRenderState` -> `extractContents`, now `private` from `public`
+            - `extractRenderState` still exists, only taking in the `GuiGraphicsExtractor`
+    - `Renderable#extractRenderState` no longer takes in the `int` mouse XY and `float` partial tick
+    - `ScaledWidgetSprites` - Widget sprites that are scaled to the provided width and height.
+    - `ScrollableLayout` can now take in the `AbstractScrollArea$ScrollbarSettings`, the `int` scrollbar spacing and a nullable `GroupNarration`
+        - `alignVertically`, `alignVerticallyTop`, `alignVerticallyMiddle`, `alignVerticallyBottom` - Methods for aligning the layout in the Y direction.
+        - `setScrollAmount` - Sets the amount the container has been scrolled by.
+        - `setTabGroup` - Sets the tab order of the backing container and its children.
+        - `allowTabNavigationInside` - Whether tab navigation can be used to navgiate through the container's elements.
+    - `SpriteIconButton` has been split into `SpriteIconButton` and `LoadingButton`
+        - `SpriteIconButton` now extends `LoadingButton`
+        - The constructor is now `protected` from `private`
+            - The `int`s for the sprite XY offset are now the first two `int`s
+            - The `int`s for the sprite dimensions and the `WidgetSprites` are now `ScaledWidgetSprites`
+            - The constructor now takes in the `$DisplayState`
+            - The `Component` is now a `Tooltip`
+        - `ICON_MARGIN` - The margin around the icon.
+        - `sprite` is now a `ScaledWidgetSprites`
+        - `displayState`, `setDisplayState`, `$DisplayState` - How the button should be displayed.
+        - `extractTextAndIcon` - Extracts the text and icon to display for the button.
+        - `$Builder` now takes in a generic of the `$Builder`, now extending `LoadingButton$Builder`
+            - The constructor is now `protected` from `private`
+            - `spriteOffset` is removed
+            - `narration` -> `Button$Builder#createNarration`
+        - `$CenteredIcon`, `$TextAndIcon` merged into `SpriteIconButton` with different `$DisplayState`s
+    - `SpriteIconCycleButton` - A cycle button that cycles through sprites for the values.
+    - `SubtitleOverlay` now implements `Renderable`
+    - `TabButton` now takes in the label `Component`
+    - `Tooltip`
+        - `createForItem` - Creates a tooltip using the provided list of `Component`s for the given `ItemStack`.
+        - `linesBeforeExtraSpace` - The number of lines that should be drawn for the tooltip before inserting an empty line.
+        - `besideCursor` - Whether the tooltip should be positioned next to the cursor when displaying.
+    - `Updatable` - A render element that can update its data every frame, typically for any data that should updated immediately before extraction, like timing.
+- `net.minecraft.client.gui.components.debug`
+    - `DebugColumn` - A column containing the debug contents to display.
+    - `DebugCustomRenderer` - A renderer for displaying a custom UI for a debug group.
+    - `DebugEntryChunkLoadStatus` - A debug entry for the chunk load status.
+    - `DebugEntryChunkSectionStatus` - A debug entry for the chunk section status.
+    - `DebugEntryEnvironmentAttribute` - A debug entry for the selected environment attribute from the debug menu. 
+    - `DebugEntryLightmapTexture` - A debug entry for the lightmap texture.
+    - `DebugEntryLookingAt`
+        - `extractInfo` now takes in a `DebugScreenDisplayer`
+        - `group` now returns a `DebugGroup` instead of an `Identifier`
+        - `$DebugEntryLookingAtState` no longer takes in anything
+    - `DebugEntryLookingAtEntity#GROUP` -> `DebugGroups#LOOKING_AT_ENTITY`, not one-to-one
+    - `DebugEntryPosition#GROUP` -> `DebugGroups#POSITION`, not one-to-one
+    - `DebugFact` - A piece of debug information written to a `Component`.
+    - `DebugFacts` - A helper for creating the `Component`s to pass to a `DebugFact`.
+    - `DebugGroup` - A group of debug information to display.
+    - `DebugGroupContents` - The contents associated with a debug group.
+    - `DebugGroups` - All vanilla debug groups.
+    - `DebugLineWithColorSwatchRenderer` - A custom renderer that draws text and two rectangles with some color, if set.
+    - `DebugScreenDisplayer`
+        - `addLine` is removed, replaced by `addToGroup`, `addFactToGroup`
+        - `addToGroup` now takes in a `DebugGroup` instead of an `Identifier`
+            - There is also an overload that takes in a `DebugCustomRenderer`
+        - `addFactToGroup` - Adds a `DebugFact` to the provided group.
+    - `DebugScreenEntries`
+        - `Identifier` constants are now all `ResourceKey`s
+        - `allEntries` replaced by `Registry#entrySet`
+        - `getEntry` replaced by `Registry#getValue`
+        - `bootstrap` - Registers the vanilla debug screen entries.
+    - `DebugScreenEntryList#getStatus`, `isCurrentlyEnabled`, `setStatus`, `toggleStatus`, `getCurrentlyEnabled` now deal with `ResourceKey`s instead of `Identifier`s
+- `net.minecraft.client.gui.components.inventory`
+    - `CrafterSlotWidget` - A widget representing a crafting slot used by the crafting table.
+    - `EnchantmentOptionButton` - A widget representing an enchantment option in the enchanting table.
+    - `IconRadioButton` - A button that displays some icon representation.
+    - `SlotGroup` - A widget reprsenting a group of slots.
+    - `SlotWidget` - A widget representing a container slot.
+- `net.minecraft.client.gui.components.spectator.SpectatorGui` now implements `Renderable`
+    - `extractHotbar`, `extractAction` are now `private` from `public`
+- `net.minecraft.client.gui.components.tabs`
+    - `GridLayoutTab` no longer takes in the title `Component`
+    - `LoadingTab` no longer takes in the title `Component`
+    - `MenuTabBar` now takes in a map of `TabNavigationBar$Align`s to `TabNavigationBar$TabGroup`s and a name `Component` instead of `ImmutableList`s for the `TabButton`s and `Tab`s
+        - `$Builder`
+            - `addTab` now takes in the label `Component`
+            - `addTabs` is removed
+        - `$MenuTabButton` now takes in the label `Component`
+            - `renderMenuBackground` -> `extractMenuBackground`
+    - `Tab`
+        - `getTabTitle` is removed
+        - `getTabExtraNarration` now defaults to an empty `Component`
+    - `TabNavigationBar` now takes in a `LinearLayout$Orientation`, the spacing between tabs `int`, map of `TabNavigationBar$Align`s to `TabNavigationBar$TabGroup`s, and a name `Component` instead of `ImmutableList`s for the `TabButton`s and `Tab`s
+        - `narrateListElementPosition` is removed
+        - `builder` now has an overload that takes in the `LinearLayout$Orientation`
+        - `currentTabButton` is now `public` from `private`
+        - `$Align` - How the tab button is aligned within the GUI.
+        - `$Builder` now takes in the `LinearLayout$Orientation`
+            - `spacing` - Sets the spacing between the tabs.
+            - `name` - Sets the name of the navigation bar.
+            - `addTabToGroup` - Adds a tab button for some tab to the alignment group.
+            - `group` - Gets the tab group for an alignment.
+        - `$Group` - A list of buttons and tabs.
+- `net.minecraft.client.gui.components.toasts`
+    - `Toast#getSoundEvent` now returns a `Holder`-wrapped `SoundEvent` instead of the raw value
+    - `ToastManager` now implements `Renderable`
+- `net.minecraft.client.gui.contextualbar.ContextualBar` now extends `Renderable`
+    - `extractBackground`, `extractRenderState` no longer take in the `DeltaTracker`
+- `net.minecraft.client.gui.font`
+    - `FontTexture` no longer extends `AbstractTexture` and implements `Dumpable`, instead implementing `AutoCloseable`
+        - The constructor now takes in the `TexutureManager` and texture `Identifier` instead of the supplied `String` label
+    - `GlyphRenderTypes` now takes in a `GuiPipeline` instead of a `RenderPipeline`
+    - `TextFieldHelper` is removed
+    - `TextRenderable#guiPipeline` now returns a `GuiPipeline` instead of a `RenderPipeline`
+- `net.minecraft.client.gui.layouts.HeaderAndFooterLayout`
+    - `CONTENT_MARGIN_TOP` -> `DEFAULT_CONTENT_MARGIN_TOP`, now `public` from `private`
+    - `setContentMarginTop` - Sets the top margin for the content.
+- `net.minecraft.client.gui.narration`
+    - `GroupNarration` - A narration element for helping narrate elements within some kind of group (e.g., list, grid).
+    - `NarratableEntry`
+        - `narrationPriority` now takes in a `NarrationTrigger`
+        - `$NarrationPriority#of` - Gets the appropriate narration priority given the element's focused and hovered status.
+- `net.minecraft.client.gui.navigation.ScreenRectangle#expandInAllDirections` - Inflates the rectangle by the specified amount.
+- `net.minecraft.client.gui.screens`
+    - `ConfirmScreen#hasPressedEscape` - If the player has present the escape key after running out the delay ticker.
+    - `DeathScreen$TitleConfirmScreen` now takes in the previous `Screen`
+    - `LevelLoadingScreen#extractChunksForRendering` now takes a `boolean` for whether to show where the chunk center is
+    - `MenuScreens`
+        - `register` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+        - `bootstrap` - Registers the vanilla menu screens.
+        - `$ScreenConstructor` is now `public` from `private`
+    - `Overlay` now implements `Updatable`
+    - `PauseScreen`
+        - `OTHER_PLAYERS_SPRITE` - Sprite for the other players button.
+        - `DRAFT_REPORT_TOOLTIP` - Tooltip for drafting a report.
+    - `PresetFlatWorldScreen$PresetsList` now takes in a `HolderGetter$Provider` instead of a `RegistryAccess`
+    - `Screen` now implements `Updatable`
+        - `isInitialized` - Whether the screen has been initialized.
+        - `extractListSeparators` - Blits the header and footer separators for some layout.
+        - `extractRenderStateWithTooltipAndSubtitles`, `extractBackground` no longer take in the `int` mouse XY and `float` partial tick
+        - `extractPanorama` no longer takes in the `float` partial tick
+        - `addRenderableOnly` is removed
+        - `extractBackgroundScreen` - Extracts the background followed by the screen's render state without the mouse.
+- `net.minecraft.client.gui.screens.achievement.StatsScreen$ItemStatisticsList`
+    - `blockColumns` -> `BLOCK_COLUMNS`, now `private` and `static` from `protected`
+    - `itemColumns` -> `ITEM_COLUMNS`, now `private` and `static` from `protected`
+- `net.minecraft.client.gui.screens.advancement`
+    - `AdvancementsScreen#extractWindow` no longer takes in the `int` mouse XY
+    - `AdvancementTab`
+        - `extractTab` no longer takes in the `int` mouse XY
+        - `centerIfNeeded` - Centers the advancement tab if not already centered.
+- `net.minecraft.client.gui.screens.debug`
+    - `DebugEnvironmentAttributeOptionsScreen` - An options screens for selecting the environment attributes to view and what layers to enable.
+    - `DebugOptionsScreen$OptionEntry` now takes in a `ResourceKey` instead of an `Identifier`
+- `net.minecraft.client.gui.screens.dialog.input.InputControlHandlers#EMAIL_PREDICATE` - A predicate that matches an email string.
+- `net.minecraft.client.gui.screens.friends`
+    - `AbstractFriendsEntryContainerWidget` class is now `public` from package-private
+        - The constructor now only takes in the `Minecraft` instance, the `int` width, the player `UUID`, and the player's `String` name
+        - `BUTTON_SIZE` is now `public` from package-private
+        - `VERTICAL_PADDING` - The vertical padding of the widget.
+        - `screen` is removed
+        - `showingStatus` is removed
+        - `disable` is now `public` from package-private
+        - `playerId` is now `public` from package-private
+        - `playerName` - The stringified name of the player.
+        - `getSpriteIconNarration` is now `protected` from package-private
+        - `removeChild` is removed
+        - `getProfileInfoHeight` - Returns the height of the profile information display.
+        - `extractPlayerFace` - Extracts the render state of the player face widget.
+        - `getTitleNarration` - Gets the narration for the player name.
+    - `AbstractFriendsTab` now takes in the `Minecraft` instance
+        - `BACKGROUND_LIGHT_SPRITE` - The sprite that displays a lightbulb.
+        - `SPACING`, `SCROLLBAR_SPACING`, `LIST_MARGIN` are now `public` from package-private
+        - `SEPARATOR_HEIGHT` - The height of the header / footer separator.
+        - `MANAGE_ACCOUNT_FOOTER_MARGIN` - The footer margin for the manage acount display.
+        - `rearrangeElements` is now `protected` and implemented from packagee-private
+        - `entriesContainer` is removed
+        - `disable` is now `public` from package-private
+        - `setHeight` is now `public` from package-private
+        - `createCenteredFrame` replaced by `showCenteredContent`, now `protected` from package-private    
+            - The method returns nothing and only takes in the `LayoutElement`
+        - `createText`, `createCenteredText` are now `protected` from package-private
+        - `showManageAccountFooter`, `createManageAccountFooter` - Handles the footer for managing the user's account.
+        - `extractBackground` - Extracts the background of the tab.
+    - `AddFriendsWidget` now takes in the `FriendsListFilter` and the `FriendsListOrder`
+        - `LIST_SEPARATOR_TOP` -> `AbstractFriendsTab#LIST_SEPARATOR_TOP`, now `public` from `private`
+    - `FriendEntry` class is now `public` from package-private
+        - The constructor now takes in the `Minecraft` instance, the `int` width of the element, the player `UUID` and `String` name, the `PlayerStatus`, and a `Runnable` to open the player options
+            - There is also an overload that takes in the `PresenceResponse` and `PlayerSocialManager$Visibility` instead of the `PlayerStatus`
+        - `ALPHABETICAL_COMPARATOR` - A comparator ordering the entries by player name.
+        - `PRESENCE_COMPARATOR` - A comparator ordering the entries by presence status.
+        - `applyPresence` is now `public` from package-private, taking in a `PresenceResponse` instead of a `PresenceStatusDto`
+    - `FriendOptionsScreen` - A screen for showing the options for the Xbox friends feature.
+    - `FriendsListActions` - Actions that can be taken with the friends list.
+    - `FriendsListFilter` - A filter to apply to the entries in the friends list.
+    - `FriendsListOrder` - The ordering of the entries in the friends list.
+    - `FriendsOverlayScreen` now implements `PresenceAwareScreen`
+        - The constructor now takes in the `Minecraft` instance and the `FriendsListActions`
+            - There is also an overload that only takes in the `Minecraft` instance
+        - `getOverlayWidth` is removed
+    - `FriendsOverlayTabButton` class is now `public` from package-private
+        - The constructor now takes in the label `Component`
+    - `FriendsTab` constructor is now `public` from package-private
+        - `TAB_TITLE` is now `public` from `private`
+        - `updateEntries` is now `public` from package-private
+        - `applyPresenceUpdate` is now `public` from package-private
+        - `applyOwnPresence` - Sets the presence of the player.
+    - `IncomingEntry` class is now `public` from package-private
+        - The constructor now takes in the `int` width and `FriendsListActions` instead of the `FriendsOverlayScreen` and `Runnable`s for the actions
+        - `ACCEPT_SPRITE`, `REJECT_SPRITE` are now `public` from `private`
+        - `SPRITE_TEXTURE_SIZE` - The size of the sprite.
+        - `ACCEPT_INVITE` -> `ACCEPT`, now `public` from `private`
+        - `REJECT_INVITE` -> `REJECT`, now `public` from `private`
+        - `ACCEPT_TOOLTIP`, `REJECT_TOOLTIP` - Tooltips for the friend actions.
+    - `OutgoingEntry` class is now `public` from package-private
+        - The constructor now takes in the `int` width and `FriendsListActions` instead of the `FriendsOverlayScreen` and `Runnable` for the action
+        - `REVOKE_SPRITE` is now `public` from `private`
+        - `SPRITE_TEXTURE_SIZE` - The size of the sprite.
+    - `PendingTab` constructor is now `public` from package-private
+        - `showDisabled` - Shows the pending tab is being disabled.
+    - `PlayerProfileWidget` - A widget for the player's profile.
+    - `PresenceStatusWidget` - A widget for some player's presence status.
+- `net.minecraft.client.gui.screens.inventory`
+    - `AbstractContainerScreen`
+        - `SLOT_HIGHLIGHT_BACK_SPRITE` -> `SlotWidget#SLOT_HIGHLIGHT_BACK_SPRITE`
+        - `SLOT_HIGHLIGHT_FRONT_SPRITE` -> `SlotWidget#SLOT_HIGHLIGHT_FRONT_SPRITE`
+        - `*_TAB_GROUP` - Indexes for the group a slot belongs to.
+        - `hoveredSlot` is removed
+        - `quickCraftSlots` is now a set of `SlotWidget`s instead of raw `Slot`s
+        - `isQuickCrafting` is now `private` from `protected`
+        - `hasClickedOutside` no longer takes in the origin XY `int`s
+        - `updateLastQuickMoved` - Sets the last quick moved `ItemStack` using the provided `Slot`.
+        - `extractContents` no longer takes in the `int` mouse XY and `float` partial tick
+        - `extractCarriedItem`, `extractSlots`, `extractTooltip`, `extractLabels`, `extractSlot` no longer take in the `int` mouse XY
+        - `addItemSlotMouseAction` is removed
+        - `updateSlotWidgets` - Sets the slot widgets to match the menu slots.
+        - `setSlotWidgets` - Sets the slot widgets in the container screen.
+        - `getTabOrderGroup` - Gets the tab group index.
+        - `updateScreenPositions` - Updates the position of the group on the screen.
+        - `extractTooltip` is removed
+        - `getTooltipFromContainerItem` replaced by `Tooltip#createForItem`
+        - `extractSlot` replaced by `SlotWidget#extractRenderState`
+        - `getHoveredSlot` is now `protected` from `private`, taking in nothing and returning the nullable `SlotWidget`
+        - `slotClicked` now takes in a `SlotWidget` instead of a `Slot`
+        - `onMouseClickAction` replaced by `SlotWidget#clickSlot`
+        - `getFocusedSlotWidget` is now `protected` from `private`
+    - `AbstractMountInventoryScreen#xMouse`, `yMouse` are removed
+    - `AbstractRecipeBookScreen#getRecipeBookButtonTabOrderGroup` - Gets the tab group for the recipe book button.
+    - `AbstractSignEditScreen`
+        - `getSignTextScale` replaced by `getSignTextSpacing`, not one-to-one
+        - `getSignYOffset` replaced by `getSignTextYOffset`, now returning an `int` instead of a `float`, not one-to-one
+    - `CreativeModeInventoryScreen` no longer takes in the `int` mouse XY
+        - `checkTabClicked`, `checkTabHovering`, `extractTabButton` are removed
+        - `$CustomCreativeSlot#row` - The row index for the associated container slot.
+    - `CyclingSlotBackground#extractRenderState` no longer takes in the `float` partial tick
+    - `EffectsInInventory` now implements `Renderable`
+        - `extractRenderState` no longer takes in the `int` mouse XY
+    - `HangingSignEditScreen#MAGIC_BACKGROUND_SCALE` is now `private` from `public`
+    - `InventoryScreen#extractEntityInInventoryFollowsMouse` -> `EntityPortraitWidget#extractEntityInInventoryFollowsMouse`, the size a `float` instead of an `int`, and an `Entity` instead of a `LivingEntity`, no longer taking in the `int` mouse XY
+    - `JukeboxScreen` - The screen for displaying the jukebox playlist.
+    - `MerchantScreen$TradeOfferButton#extractToolTip` no longer takes in the `int` mouse XY
+    - `SignEditScreen#MAGIC_BACKGROUND_SCALE` is now `private` from `public`
+- `net.minecraft.client.gui.screens.multiplayer`
+    - `JoinMultiplayerScreen#serverSelectionList` is now nullable
+    - `ServerSelectionList`
+        - `added` - Reloads the icons for all online servers.
+        - `pingVisibleServers` - Pings all online servers visible on the screen, if needed.
+        - `$OnlineServerEntry#reopen` - Reloads the icon for the server entry.
+- `net.minecraft.client.gui.screens.options.controls.KeyBindsScreen#updateResetAllButton` - Updates the activeness of the reset all button.
+- `net.minecraft.client.gui.screens.recipebook`
+    - `GhostSlots`
+        - `extractTooltip` replaced by `getTooltip`, no longer taking in the `int` mouse XY or `GuiGraphicsExtractor`, returning the `Tooltip`
+        - `extractRenderState` now takes in the `int` XY render offset
+    - `OverlayRecipeComponent` now extends `AbstractContainerWidget`
+        - The constructor now takes in a `RecipeBookComponent$RecipePlacer`
+        - `init` now takes in a `RecipeButton` instead of the `RecipeCollection`, button XY `int`s, and the `float` width
+        - `getRecipeCollection` replaced by `getOpener`, not one-to-one
+        - `getLastRecipeClicked` is removed
+        - `$OverlayCraftingRecipeButton`, `$OverlaySmeltingRecipeButton` are removed
+            - `calculateIngredientsPositions` -> `OverlayRecipeComponent#calculateIngredientsPositions`, now `private` from `public`
+        - `$OverlayRecipeButton` is no longer abstract, extending `AbstractButton`
+            - The constructor now takes in the `ItemStack` result, `WidgetSprites`, and `SlotSelectTime`
+            - `createGridPos` -> `OverlayRecipeComponent#createGridPos`, now `private` from `protected`
+            - `getSprite` is removed
+            - `$Pos` -> `OverlayRecipeComponent$Pos`, now a `private` record from `protected`
+    - `RecipeBookComponent` now extends `AbstractContainerWidget` and implements `Updatable`
+        - `extractTooltip` replaced by `getGhostSlotTooltip`, no longer taking in the `int` mouse XY and `GuiGraphicsExtractor`, returning the `Tooltip`
+        - `slotClicked` now takes in a nullable `SlotWidget` instead of the raw `Slot`
+        - `extractGhostRecipe` now takes in the `int` XY render offset
+        - `init` no longer takes in the width too narrow `boolean`
+        - `updateScreenPosition` is removed
+        - `isWidthTooNarrow` - If the screen width is too narrow to display the recipe book.
+        - `closeOverlay` - Closes the recipe book overlay.
+        - `repeatLastRecipe` - Attempts to place the last recipe the player clicked in the recipe book.
+        - `focusSearchBox` - Sets the search box focus and returns whether the operation was successful.
+        - `$RecipePlacer` - An interface which places the recipe in the screen.
+        - `$TabInfo` now implements `Tab`
+            - The constructor now takes in the name `Component`
+    - `RecipeBookPage` now extends `AbstractContainerWidget`
+        - The constructor now takes in a `RecipeBookComponent$RecipePlacer` and a `RecipeButton` predicate for trying to open the book overlay instead of a `boolean` for if the book is on a furnace menu
+        - `extractRenderState` -> `extractWidgetRenderState`, no longer taking in the original XY `int`s
+        - `extractTooltip` is removed
+        - `init` no longer takes in the original XY `int`s
+        - `getLastClickedRecipe`, `getLastClickedRecipeCollection` are removed
+        - `setInvisible` is removed
+        - `setRecipeGridActive` - Sets the recipe grid overlay to active.
+        - `focusRecipeButton` - Applies focus to the ghost recipe grid.
+        - `mouseClicked` is removed
+        - `listButtons` is removed
+    - `RecipeBookTabButton` is removed
+    - `RecipeButton` now extends `AbstractButton`
+        - `BACKGROUND_SIZE` -> `SIZE`, now `public` from `private`
+        - The constructor now takes in a `RecipeBookComponent$RecipePlacer` and a `RecipeButton` predicate for trying to open the book overlay
+        - `init` -> `update`
+        - `getTooltipText` replaced by `createTooltip`, now `private` from `public`, not one-to-one
+- `net.minecraft.client.gui.screens.reporting`
+    - `AbstractReportScreen$DiscardReportWarningScreen` -> `DiscardReportWarningScreen`, not one-to-one
+    - `ChatSelectionScreen$ChatSelectionList#extractItem` no longer takes in the `int` mouse XY and `float` partial tick
+    - `DraftIconButton` - Icon button for drafting a report.
+    - `ReportPlayerScreen` now takes in the player `UUID`, `String` name, and the supplied `PlayerSkin` instead of the `PlayerEntry`, and `boolean` for whether the skin is reportable, chat message is reportable, and if the player has sent recent messages
+- `net.minecraft.client.gui.screens.social`
+    - `EntityPortraitWidget` - Widget for displaying an entity.
+    - `PlayerEntry` now extends `FriendEntry` instead of `ContainerObjectSelectionList$Entry`
+        - The constructor is now `private` from `public`
+        - `getPlayerName` -> `AbstractFriendsEntryContainerWidget#playerName`
+        - `getPlayerId` -> `AbstractFriendsEntryContainerWidget#playerId`
+        - `getSkinGetter` is removed
+        - `hasRecentMessages`, `isChatReportable` is removed
+        - `prioritySortOrder` - Returns the sort order of the entry if there is any associated priority.
+    - `PlayerInteractionsTab` - A tab to display player interactions.
+    - `PlayerOptionsScreen` - The options screen for players on the Xbox friends feature.
+    - `PlayerSocialManager`
+        - `getVisibility`, `$Visibility` - Gets the visibility of the other player.
+        - `sendFriendRequest` now has an overload that takes in the `UUID` of the player
+        - `getFriendState`, `$FriendState` - Gets the friend state between this and another player.
+    - `PlayerStatus` - The status of some player.
+    - `PresenceAwareScreen` - A screen that's aware of the presence updates of a player.
+    - `PresenceHandler`
+        - `getPublicPresenceStatus` is now `public` from `private`
+        - `updatePresenceWith` - Updates the presence status using the given object.
+        - `tryUpdatePresence` is removed
+    - `RemoteFriendListUpdateHandler#applyFriendUpdate` - Updates the status of a friend for the given type.
+    - `SocialInteractionsPlayerList` no longer extends `ContainerObjectSelectionList`
+        - The constructor now only takes in the `Minecraft` instance, `SocialInteractionsScreen`, `FriendsListFilter`, and `FriendsListOrder`
+        - `updatePlayerList` no longer takes in the `double` scroll amount
+        - `collectProfilesFromChatLog` is now `public` from `private`
+        - `setFilter` is removed
+        - `refreshHasDraftReport` is removed
+        - `countAllPlayersExceptMe` - Returns the number of seen players either in game or from the chat log.
+    - `SocialInteractionsScreen`
+        - `SEARCH_START`, `LIST_START` are removed
+        - `refreshLists` - Refreshes the contents on the screen.
+        - `$Page#HIDDEN` -> `MUTED`
+- `net.minecraft.client.gui.screens.worldselection.WorldSelectionList$Entry#reopen` - Reloads the icon for the world entry.
+- `net.minecraft.client.input`
+    - `InputQuirks#SHIFT_INVERTS_SCROLL_AXIS` is removed
+    - `KeyEvent` now takes in a `boolean` for if the key is being repeated continuously (e.g., held down)
+    - `MouseButtonEvent`, `MouseButtonInfo`
+        - `isLeftMouse` - If the left mouse button was pressed.
+        - `isMiddleMouse` - If the middle (scroll click) mouse button was pressed.
+        - `isRightMouse` - If the right mouse button was pressed.
+        - `isMouse4` - If the fourth (typically back) mouse button was pressed.
+        - `isMouse5` - If the fifth (typically foward) mouse button was pressed.
+- `net.minecraft.client.model`
+    - `ArmorStandModelTransformer` - A mesh transformer for an armor stand and its model variants.
+    - `BabyModelTransform` record is removed
+    - `HeadedModel#getCustomHeadLayerScale` - A scalar to apply to the model worn on an entity's head.
+    - `HumanoidModel#BABY_TRANSFORMER` is removed
+- `net.minecraft.client.model.cow.CowModel#BABY_TRANSFORMER` is removed
+- `net.minecraft.client.model.dolphin.DolphinModel#BABY_TRANSFORMER` is removed
+- `net.minecraft.client.model.effects.SpearAnimations#firstPersonAttack` can now take in a translation `double` and a `boolean` for whether to rotate the animation instead of a `HumanoidArm`
+- `net.minecraft.client.model.geom.builders`
+    - `CubeDefinition#growByFactor` - Grows the cube definitions by the given XYZ scalars, centered on its original position.
+    - `PartDefinition#transformCubes` - Performs a unary operator on the part's cubes.
+- `net.minecraft.client.model.monster.zombie`
+    - `BabyFrostbiteModel` - The model for the baby frostbite entity.
+    - `DrownedModel#createBodyLayer` -> `HumanoidModel#createBodyLayerWithCustomLeftArmsAndLegs`
+    - `FrostbiteModel` - The model for the frostbite entity.
+- `net.minecraft.client.model.pig.PigModel#BABY_TRANSFORMER` is removed
+- `net.minecraft.client.model.squid.SquidModel#BABY_TRANSFORMER` is removed
+- `net.minecraft.client.model.geom.builders`
+    - `MeshTransformer`
+        - `scaled` - Scales the `PartPose`s of the mesh.
+        - `translating` - Offsets the `PartPose`s of the mesh.
+    - `UVPair`
+        - `unpackU`, `unpackV` have been swapped
+            - V is now packed into the high bits and U into the low bits
+- `net.minecraft.client.model.object.projectile.ArrowModel#ARROW_SCALE` - Scales the arrow model to 90% its size.
+- `net.minecraft.client.multiplayer`
+    - `ClientChunkCache#getMaxChunksCount` - Returns the number of chunks in the cache.
+    - `ClientCommonPacketListenerImpl#commandSuggestions` - The suggested command nodes displayed in the text box while typing.
+    - `ClientLevel` no longer takes in the `long` biome zoom seed and `boolean` debug flag
+        - `getEntityStorage` - Returns the entity section manager.
+        - `$ClientLevelData#getHorizonHeight` is removed
+    - `ClientPacketListener`
+        - `getSuggestionsProvider` now returns a `SuggestionContext` instead of a `ClientSuggestionProvider`
+        - `getCommands` replaced by `ClientCommonPacketListenerImpl#commandSuggestions`
+    - `ClientSuggestionProvider` -> `ClientSuggestionContext`
+    - `CommonListenerCookie` now takes in the `SuggestionBox`
+    - `ServerData#status`, `motd` are now nullable
+- `net.minecraft.client.multiplayer.chat.report`
+    - `Report#isUnreportableLater` - Whether the report cannot be sent later, because the other player isn't a friend.
+    - `ReportingContext`
+        - `draftReportHandled` now takes in a `Predicate` for if the report can be handled
+            - There is also an overload that always returns true for the `Predicate`
+        - `getDraftReport` - Gets the draft report.
+- `net.minecraft.client.multiplayer.resolver.ServerAddress` now takes in the `QueryProperties`
+    - `USER_SEPARATOR` - The separator between the user and the address.
+    - `withHostAndPort` - Creates a new address to the host and port, keeping the properties.
+    - `QueryProperties` - The query parameters of the request.
+    - `createConnectionDetails` - Creates the connection details for the socket address.
+- `net.minecraft.client.particle`
+    - `BreakingItemParticle$SnowballProvider` is removed
+    - `BubbleColumnUpParticle$Provider` is now a `ParticleProvider<BubbleColumnUpParticleOptions>`
+    - `FreezingParticle` - A particle for indicating the entity is freezing.
+    - `ParticleResources`
+        - `registerProviders` replaced with `bootstrap`, now taking in a `WritableRegistry`, returning nothing
+        - `register` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+        - `getProviders` replaced with `Registry#entrySet`
+        - `getProvider` - Gets the provider associated with some `ParticleOptions`.
+    - `SingleQuadParticle`
+        - `uvFlip`, `$UvFlip` - Determines how the UV coordinates map onto the particle texture.
+        - `$Layer` now takes in a function mapping a nullable `OitStage` to the `RenderPipeline` to use instead of the base `RenderPipeline` and `OitPipelineSet`
+    - `SpriteSet#size` - The number of sprites in the set.
+    - `WaterCurrentDownParticle$Provider` is now a `ParticleProvider<WaterCurrentDownParticleOptions>`
+- `net.minecraft.client.player.LocalPlayer#getRidingSoundId` - An identifier representing the riding sound that should be playing.
+- `net.minecraft.client.player.inventory.Hotbar`
+    - `load` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+    - `storeFrom` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+- `net.minecraft.client.renderer`
+    - `BindGroupLayouts`
+        - `SKY_SAMPLER`, `CLOUDS_SAMPLER`, `SKY_OCCLUDER_INFO` - Layouts for the sky.
+        - `IN_SAMPLER_IN_DEPTH_SAMPLER` - A color and depth layout.
+        - `CLOUD_INFO_OIT_COEFFS_DEPTH_BOUNDS_SAMPLER` is removed
+        - `TERRAIN_VERTEX_TEXEL_FORMAT` - The texel format for the terrain vertices.
+        - `WATER_MASK_SAMPLER` - The sampler for the water mask.
+        - `SAMPLER0_OIT_COEFFS_DEPTH_BOUNDS_SAMPLER` replaced by `ACCUMULATE_OIT_COEFFS_DEPTH_BOUNDS_SAMPLER`
+        - `SAMPLER0_SAMPLER2_OIT_COEFFS_DEPTH_BOUNDS_SAMPLER` is removed
+    - `CloudRenderer#renderOit` is removed
+    - `DynamicGpuData$ChunkSectionInfo` now takes in `int`s for the buffer start and baked buffer offset
+    - `LevelRenderer`
+        - `OIT_WAVELET_RANK` is removed
+        - `OIT_COEFFICIENT_COUNT` -> `OIT_NUMBER_OF_DEPTH_BINS`
+        - `DEPTH_BOUNDS_CLEAR_COLOR`, `ZERO_CLEAR_COLOR` are now `public` from `private`
+        - `render` no longer takes in the `Vector4f` fog color and the `boolean` for whether the sky should be rendered
+    - `LevelTargetBundle`
+        - `sky` - The sky render target.
+        - `clouds` - The clouds render target.
+        - `oitCloudDepth` is removed
+        - `oitTerrainWithWaterPatchDepth` -> `waterMask`
+    - `MapRenderer#render` -> `submit`
+    - `PlayerSkinRenderCache#createSkinLookup` - Looks up the player skin from the given profile.
+    - `PostPass$TextureInput` now takes in a `TextureHandle` instead of an `AbstractTexture`
+    - `RenderPassLayouts` - The layouts vanilla uses for their `RenderPass`es.
+    - `RenderPipelines` -> `.pipeline.RenderPipelines`
+        - `IS_GUI` and `IS_SEE_THROUGH` shader defined replaced by `AFFECTED_BY_FOG_AND_LIGHT`
+            - More specifically, `!IS_GUI && !IS_SEE_THROUGH = AFFECTED_BY_FOG_AND_LIGHT`
+        - `MATRICES_FOG_LIGHT_DIR_SNIPPET` inlined into `entity` when `EntityRenderPipelineVariant#lighting` is not `NONE` and `item`
+        - `GENERIC_BLOCKS_SNIPPET` inlined into `terrain`, `block`, and `crumbling`
+        - `LIT_BLOCKS_SNIPPET` is removed
+        - `IMPROVED_FOG_SNIPPET` - A snippet for improved fog rendering.
+        - `TERRAIN_SNIPPET` inlined into `terrain`
+        - `MULTIDRAW_TERRAIN_SNIPPET` inlined into `terrain`
+        - `BLOCK_SNIPPET` inlined into `block`
+        - `WATER_MASK_SNIPPET` inlined into `waterMask`
+        - `LIGHTNING_SNIPPET` inlined into `additiveVisualEffect`
+        - `DRAGON_RAYS_SNIPPET` inlined into `additiveVisualEffect`
+        - `ENTITY_NO_LIGHTMAP_SNIPPET` inlined into `entity`
+        - `ENTITY_SNIPPET` inlined into `entity`
+        - `OIT_ENTITY_SNIPPET` inlined into `entity`
+        - `ENTITY_EMISSIVE_SNIPPET` inlined into `entity`
+        - `EYES_SNIPPET` inlined into `entity`
+        - `BEACON_BEAM_SNIPPET` inlined into `beaconBeam`
+        - `ITEM_SNIPPET` inlined into `item`
+        - `OIT_ITEM_SNIPPET` inlined into `item`
+        - `TEXT_SNIPPET` inlined into `text`
+        - `WORLD_TEXT_SNIPPET` inlined into `text`
+        - `END_PORTAL_SNIPPET` inlined into `endPortal`
+        - `CLOUDS_SNIPPET` inlined into `clouds`
+        - `LINES_SNIPPET` inlined into `lines`
+        - `OIT_LINES_SNIPPET` inlined into `lines`
+        - `DEBUG_FILLED_SNIPPET` inlined into `debugPrimitive`
+        - `OIT_DEBUG_FILLED_SNIPPET` inlined into `debugPrimitive`
+        - `DEBUG_POINTS_SNIPPET` inlined into `debugPrimitive`
+        - `PARTICLE_SNIPPET` inlined into `particle`
+        - `OIT_PARTICLE_SNIPPET` inlined into `particle`
+        - `WEATHER_SNIPPET` inlined into `particle`
+        - `CRUMBLING_SNIPPET` inlined into `crumbling`
+        - `GUI_SNIPPET` inlined into `gui`
+        - `GUI_TEXTURED_SNIPPET` inlined into `gui`
+        - `GUI_TEXT_SNIPPET` inlined into `text`
+        - `POST_PROCESSING_SNIPPET` inlined within `PostChain#createPass`
+        - `SOLID_BLOCK` replaced by `block` with `BlockRenderPipelineVariant#SOLID`
+        - `SOLID_TERRAIN` replaced by `terrain` with `TerrainRenderPipelineVariant#SOLID`
+        - `SOLID_TERRAIN_MULTIDRAW` replaced by `terrain` with `TerrainRenderPipelineVariant#SOLID` and `$TerrainParameters#multiDraw` set to `true`
+        - `WIREFRAME` replaced by `terrain` with `$TerrainParameters#wireframe` set to `true`
+        - `WIREFRAME_MULTIDRAW` replaced by `terrain` with `$TerrainParameters#multiDraw`, `wireframe` set to `true`
+        - `CUTOUT_BLOCK` replaced by `block` with `BlockRenderPipelineVariant#CUTOUT`
+        - `CUTOUT_TERRAIN` replaced by `terrain` with `TerrainRenderPipelineVariant#CUTOUT`
+        - `CUTOUT_TERRAIN_MULTIDRAW` replaced by `terrain` with `TerrainRenderPipelineVariant#CUTOUT` and `$TerrainParameters#multiDraw` set to `true`
+        - `TRANSLUCENT_TERRAIN` replaced by `terrain` with `TerrainRenderPipelineVariant#TRANSLUCENT`
+        - `TRANSLUCENT_TERRAIN_MULTIDRAW` replaced by `terrain` with `TerrainRenderPipelineVariant#TRANSLUCENT` and `$TerrainParameters#multiDraw` set to `true`
+        - `OIT_TERRAIN` replaced by `terrain` with `$TerrainParameters#oitStage` not `null`
+        - `OIT_TERRAIN_MULTIDRAW` replaced by `terrain` with `$TerrainParameters#multiDraw` set to `true`, `oitStage` not `null`
+        - `TRANSLUCENT_BLOCK` replaced by `block` with `BlockRenderPipelineVariant#TRANSLUCENT`
+        - `OIT_TRANSLUCENT_BLOCK` replaced by `block` with `BlockRenderPipelineVariant#TRANSLUCENT` and `$BlockParameters#oitStage` not `null`
+        - `ARMOR_CUTOUT_NO_CULL` replaced by `entity` with `EntityRenderPipelineVariant#ARMOR_CUTOUT_NO_CULL`
+        - `ARMOR_DECAL_CUTOUT_NO_CULL` replaced by `entity` with `EntityRenderPipelineVariant#ARMOR_DECAL_CUTOUT_NO_CULL`
+        - `WOLF_ARMOR_CRACKS` replaced by `entity` with `EntityRenderPipelineVariant#WOLF_ARMOR_CRACKS`
+        - `ENTITY_SOLID` replaced by `entity` with `EntityRenderPipelineVariant#SOLID`
+        - `ENTITY_SOLID_Z_OFFSET_FORWARD` replaced by `entity` with `EntityRenderPipelineVariant#SOLID`
+        - `ENTITY_CUTOUT_CULL` replaced by `entity` with `EntityRenderPipelineVariant#CUTOUT_CULL`
+        - `ENTITY_CUTOUT` replaced by `entity` with `EntityRenderPipelineVariant#CUTOUT`
+        - `ENTITY_CUTOUT_Z_OFFSET` replaced by `entity` with `EntityRenderPipelineVariant#CUTOUT`
+        - `ENTITY_CUTOUT_DISSOLVE` replaced by `entity` with `EntityRenderPipelineVariant#CUTOUT_DISSOLVE`
+        - `ENTITY_TRANSLUCENT` replaced by `entity` with `EntityRenderPipelineVariant#TRANSLUCENT`
+        - `OIT_ENTITY` replaced by `entity` with `$EntityParameters#oitStage` not `null`
+        - `ENTITY_TRANSLUCENT_EMISSIVE` replaced by `entity` with `EntityRenderPipelineVariant#TRANSLUCENT_EMISSIVE`
+        - `OIT_ENTITY_EMISSIVE` replaced by `entity` with `EntityRenderPipelineVariant#TRANSLUCENT_EMISSIVE` and `$EntityParameters#oitStage` not `null`
+        - `ENTITY_TRANSLUCENT_CULL` replaced by `entity` with `EntityRenderPipelineVariant#TRANSLUCENT_CULL`
+        - `OIT_ENTITY_CULL` replaced by `entity` with `EntityRenderPipelineVariant#TRANSLUCENT_CULL` and `$EntityParameters#oitStage` not `null`
+        - `END_CRYSTAL_BEAM` replaced by `entity` with `EntityRenderPipelineVariant#END_CRYSTAL_BEAM`
+        - `BANNER_PATTERN` replaced by `entity` with `EntityRenderPipelineVariant#BANNER_PATTERN`
+        - `BREEZE_WIND` replaced by `entity` with `EntityRenderPipelineVariant#BREEZE_WIND`
+        - `OIT_BREEZE_WIND` replaced by `entity` with `EntityRenderPipelineVariant#BREEZE_WIND` and `$EntityParameters#oitStage` not `null`
+        - `ENERGY_SWIRL_SNIPPET` inlined into `entity`
+        - `ENERGY_SWIRL` replaced by `entity` with `EntityRenderPipelineVariant#ENERGY_SWIRL`
+        - `OIT_ENERGY_SWIRL` replaced by `entity` with `EntityRenderPipelineVariant#ENERGY_SWIRL` and `$EntityParameters#oitStage` not `null`
+        - `EYES` replaced by `entity` with `EntityRenderPipelineVariant#EYES`
+        - `OIT_EYES` replaced by `entity` with `EntityRenderPipelineVariant#EYES` and `$EntityParameters#oitStage` not `null`
+        - `ENTITY_SHADOW_SNIPPET` inlined into `entityShadow`
+        - `ENTITY_SHADOW` replaced by `entityShadow`
+        - `OIT_ENTITY_SHADOW` replaced by `entityShadow` with `OitStage` parameter not `null`
+        - `GLINT_SPECIAL_SNIPPET` inlined into `item`
+        - `ARMOR_CUTOUT_NO_CULL_GLINT` replaced by `entity` with `EntityRenderPipelineVariant#ARMOR_CUTOUT_NO_CULL_GLINT`
+        - `ENTITY_SOLID_GLINT` replaced by `entity` with `EntityRenderPipelineVariant#SOLID_GLINT`
+        - `ITEM_CUTOUT` replaced by `item` with `ItemRenderPipelineVariant#CUTOUT`
+        - `ITEM_CUTOUT_GLINT` replaced by `item` with `ItemRenderPipelineVariant#CUTOUT_GLINT`
+        - `ITEM_CUTOUT_GLINT_SPECIAL` replaced by `item` with `ItemRenderPipelineVariant#CUTOUT_GLINT_SPECIAL`
+        - `ITEM_TRANSLUCENT` replaced by `item` with `ItemRenderPipelineVariant#TRANSLUCENT`
+        - `OIT_ITEM` replaced by `item` with `ItemRenderPipelineVariant#TRANSLUCENT` and `$ItemParameters#oitStage` not `null`
+        - `ITEM_TRANSLUCENT_GLINT` replaced by `item` with `ItemRenderPipelineVariant#TRANSLUCENT_GLINT`
+        - `ITEM_TRANSLUCENT_GLINT_SPECIAL` replaced by `item` with `ItemRenderPipelineVariant#TRANSLUCENT_GLINT_SPECIAL`
+        - `OIT_ITEM_GLINT` replaced by `item` with `ItemRenderPipelineVariant#TRANSLUCENT_GLINT` and `$ItemParameters#oitStage` not `null`
+        - `OIT_ITEM_GLINT_SPECIAL` replaced by `item` with `ItemRenderPipelineVariant#TRANSLUCENT_GLINT_SPECIAL` and `$ItemParameters#oitStage` not `null`
+        - `BEACON_BEAM_OPAQUE` replaced by `beaconBeam`
+        - `BEACON_BEAM_TRANSLUCENT` replaced by `beaconBeam` with `$BeaconBeamParameters#translucent` set to `true`
+        - `OIT_BEACON_BEAM` replaced by `beaconBeam` with `$BeaconBeamParameters#translucent` set to `true`, `oitStage` not `null`
+        - `OIT_WATER_MASK` is removed
+        - `CRUMBLING` replaced by `crumbling`
+        - `OIT_CRUMBLING` replaced by `crumbling` with `OitStage` parameter not `null`
+        - `TEXT` replaced by `text` with `TextRenderPipelineVariant#WORLD`
+        - `OIT_TEXT` replaced by `text` with `TextRenderPipelineVariant#WORLD` and `$TextParameters#oitStage` not `null`
+        - `GUI_TEXT` replaced by `text` with `TextRenderPipelineVariant#GUI`
+        - `TEXT_GRAYSCALE` replaced by `text` with `TextRenderPipelineVariant#WORLD_GRAYSCALE`
+        - `OIT_TEXT_GRAYSCALE` replaced by `text` with `TextRenderPipelineVariant#WORLD_GRAYSCALE` and `$TextParameters#oitStage` not `null`
+        - `GUI_TEXT_GRAYSCALE` replaced by `text` with `TextRenderPipelineVariant#GUI_GRAYSCALE`
+        - `TEXT_POLYGON_OFFSET` replaced by `text` with `TextRenderPipelineVariant#WORLD_POLYGON_OFFSET`
+        - `OIT_TEXT_POLYGON_OFFSET` replaced by `text` with `TextRenderPipelineVariant#WORLD_POLYGON_OFFSET` and `$TextParameters#oitStage` not `null`
+        - `TEXT_GRAYSCALE_POLYGON_OFFSET` replaced by `text` with `TextRenderPipelineVariant#WORLD_GRAYSCALE_POLYGON_OFFSET`
+        - `OIT_TEXT_GRAYSCALE_POLYGON_OFFSET` replaced by `text` with `TextRenderPipelineVariant#WORLD_GRAYSCALE_POLYGON_OFFSET` and `$TextParameters#oitStage` not `null`
+        - `TEXT_SEE_THROUGH` replaced by `text` with `TextRenderPipelineVariant#WORLD_SEE_THROUGH`
+        - `TEXT_GRAYSCALE_SEE_THROUGH` replaced by `text` with `TextRenderPipelineVariant#WORLD_GRAYSCALE_SEE_THROUGH`
+        - `LIGHTNING` replaced by `additiveVisualEffect` with `PrimitiveTopology#QUADS`
+        - `OIT_LIGHTNING` replaced by `additiveVisualEffect` with `PrimitiveTopology#QUADS` and `$AdditiveVisualEffectParameters#oitStage` not `null`
+        - `DRAGON_RAYS` replaced by `additiveVisualEffect` with `PrimitiveTopology#TRIANGLES`
+        - `OIT_DRAGON_RAYS` replaced by `additiveVisualEffect` with `PrimitiveTopology#TRIANGLES` and `$AdditiveVisualEffectParameters#oitStage` not `null`
+        - `END_PORTAL` replaced by `endPortal`
+        - `END_GATEWAY` replaced by `endPortal` with `$EndPortalParameters#isGateway` set to `true`
+        - `FLAT_CLOUDS` replaced by `clouds`
+        - `OIT_CLOUDS_SNIPPET` inlined into `clouds`
+        - `CLOUDS` replaced by `clouds` with `$CloudParameters#hasBackFaceCulling` set to `true`
+        - `OIT_CLOUDS`, `OIT_FLAT_CLOUDS` are removed
+        - `LINES`, `SECONDARY_BLOCK_OUTLINE` replaced by `lines` with `LineRenderPipelineVariant#SOLID`
+        - `LINES_TRANSLUCENT` replaced by `lines` with `LineRenderPipelineVariant#TRANSLUCENT`
+        - `LINES_TRANSLUCENT_NO_DEPTH_WRITE` replaced by `lines` with `LineRenderPipelineVariant#TRANSLUCENT_NO_DEPTH_WRITE`
+        - `OIT_LINES_TRANSLUCENT` replaced by `lines` with `LineRenderPipelineVariant#TRANSLUCENT_NO_DEPTH_WRITE` and `$LinesParameters#oitStage` not `null`
+        - `LINES_DEPTH_BIAS` replaced by `lines` with `LineRenderPipelineVariant#SOLID_WITH_DEPTH_BIAS`
+        - `DEBUG_POINTS` replaced by `debugPrimitive` with `DebugPrimitiveRenderPipelineVariant#POINTS`
+        - `OIT_DEBUG_POINTS` replaced by `debugPrimitive` with `DebugPrimitiveRenderPipelineVariant#POINTS` and `$DebugPrimitiveParameters#oitStage` not `null`
+        - `DEBUG_FILLED_BOX`, `DEBUG_QUADS` replaced by `debugPrimitive` with `DebugPrimitiveRenderPipelineVariant#QUADS`
+        - `OIT_DEBUG_FILLED_BOX`, `OIT_DEBUG_QUADS` replaced by `debugPrimitive` with `DebugPrimitiveRenderPipelineVariant#QUADS` and `$DebugPrimitiveParameters#oitStage` not `null`
+        - `DEBUG_TRIANGLE_FAN` replaced by `debugPrimitive` with `DebugPrimitiveRenderPipelineVariant#TRIANGLE_FAN`
+        - `OIT_DEBUG_TRIANGLE_FAN` replaced by `debugPrimitive` with `DebugPrimitiveRenderPipelineVariant#TRIANGLE_FAN` and `$DebugPrimitiveParameters#oitStage` not `null`
+        - `WORLD_BORDER` replaced by `worldBorder`
+        - `OIT_WORLD_BORDER` replaced by `worldBorder` with `OitStage` parameter not `null`
+        - `OPAQUE_PARTICLE` replaced by `particle` with `ParticleRenderPipelineVariant#OPAQUE`
+        - `TRANSLUCENT_PARTICLE` replaced by `particle` with `ParticleRenderPipelineVariant#TRANSLUCENT`
+        - `OIT_PARTICLE` replaced by `particle` with `ParticleRenderPipelineVariant#TRANSLUCENT` and `$ParticleParameters#oitStage` not `null`
+        - `WEATHER` replaced by `particle` with `ParticleRenderPipelineVariant#WEATHER`
+        - `OIT_WEATHER` replaced by `particle` with `ParticleRenderPipelineVariant#WEATHER` and `$ParticleParameters#oitStage` not `null`
+        - `SKY` replaced by `sky` with `SkyRenderer$SkyElement#SKY_DISC`
+        - `END_SKY` replaced by `sky` with `SkyRenderer$SkyElement#END_SKY`
+        - `SUNRISE_SUNSET` replaced by `sky` with `SkyRenderer$SkyElement#SUNRISE_SUNSET`
+        - `STARS` replaced by `sky` with `SkyRenderer$SkyElement#STARS`
+        - `CELESTIAL` replaced by `sky` with `SkyRenderer$SkyElement#CELESTIAL`
+        - `GUI` replaced by `gui` with `GuiRenderPipelineVariant#DEFAULT`
+        - `GUI_INVERT` replaced by `gui` with `GuiRenderPipelineVariant#INVERT`
+        - `GUI_TEXT_HIGHLIGHT` replaced by `gui` with `GuiRenderPipelineVariant#TEXT_HIGHLIGHT`
+        - `GUI_TEXTURED` replaced by `gui` with `GuiRenderPipelineVariant#TEXTURED`
+        - `GUI_TEXTURED_PREMULTIPLIED_ALPHA` replaced by `gui` with `GuiRenderPipelineVariant#TEXTURED_PREMULTIPLIED_ALPHA`
+        - `BLOCK_SCREEN_EFFECT`, `FIRE_SCREEN_EFFECT` merged into `SCREEN_EFFECT`
+        - `GUI_OPAQUE_TEXTURED_BACKGROUND` replaced by `gui` with `GuiRenderPipelineVariant#OPAQUE_TEXTURED_BACKGROUND`
+        - `GUI_NAUSEA_OVERLAY` replaced by `gui` with `GuiRenderPipelineVariant#NAUSEA_OVERLAY`
+        - `VIGNETTE` replaced by `gui` with `GuiRenderPipelineVariant#VIGNETTE`
+        - `CROSSHAIR` replaced by `gui` with `GuiRenderPipelineVariant#crosshair`
+        - `MOJANG_LOGO` replaced by `gui` with `GuiRenderPipelineVariant#MOJANG_LOGO`
+        - `BLIT_DEPTH` is removed
+        - `BLIT_DEPTH_DURING_DEPTH_BOUNDS` is removed
+        - `BLIT_SKY` - Pipeline for drawing the sky to the screen.
+        - `requiredPipelines`, `optionalPipelines` are removed
+        - `dynamicPipelinesToPrecompile` - Returns the precompiled stream of pipeline keys for the dynamically constructed pipelines based on the variant values.
+        - `staticPipelinesToPrecompile` - Returns the precompiled stream of pipeline keys with associated static constant pipelines.
+        - `dynamicPipeline` - Compiles the pipeline using a suppplier and caches the result based on its given parameters.
+        - `terrain`, `$TerrainParameters` - Creates a `RenderPipeline` for the terrain with the given parameters.
+        - `block`, `$BlockParameters` - Creates a `RenderPipeline` for a block with the given parameters.
+        - `entity`, `$EntityParameters` - Creates a `RenderPipeline` for an entity with the given parameters.
+        - `entityShadow` - Creates a `RenderPipeline` for an entity's shadow with the given parameters.
+        - `item`, `$ItemParameters` - Creates a `RenderPipeline` for an item with the given parameters.
+        - `beaconBeam`, `$BeaconBeamParameters` - Creates a `RenderPipeline` for the beacon's beam with the given parameters.
+        - `crumbling` - Creates a `RenderPipeline` for the crumbling overlay with the given parameters.
+        - `text`, `$TextParameters` - Creates a `RenderPipeline` for text with the given parameters.
+        - `additiveVisualEffect`, `$AdditiveVisualEffectParameters` - Creates a `RenderPipeline` for a visual effect (e.g., lightning) with the given parameters.
+        - `endPortal`, `$EndPortalParameters` - Creates a `RenderPipeline` for the end portal-like view with the given parameters.
+        - `clouds`, `$CloudParameters` - Creates a `RenderPipeline` for the clouds with the given parameters.
+        - `lines`, `$LinesParameters` - Creates a `RenderPipeline` for a line with the given parameters.
+        - `debugPrimitive`, `$DebugPrimitiveParameters` - Creates a `RenderPipeline` for primitive topology used during debugging with the given parameters.
+        - `worldBorder` - Creates a `RenderPipeline` for the world border with the given parameters.
+        - `particle`, `$ParticleParameters` - Creates a `RenderPipeline` for particles with the given parameters.
+        - `sky`, `$SkyParameters` - Creates a `RenderPipeline` for the sky elements with the given parameters.
+        - `blitClouds` - Creates a `RenderPipeline` for drawing the clouds to the mains screen with the given parameters.
+        - `gui`, `$GuiParameters` - Creates a `RenderPipeline` for the GUI elements with the given parameters.
+        - `$DynamicPipelineKey` - A key used to represent a cached, constructed `RenderPipeline`.
+    - `ShaderManager`
+        - `MAX_LOG_LENGTH` is removed
+        - `$PipelineCompilationContext` - The context for how pipelines should be compiled.
+    - `SkyRenderer` no longer takes in the `RenderTarget`
+        - `prepare` - Sets up the buffer for rendering the sky state.
+        - `render` no longer takes in the `GpuBufferSlice` for the fog, instead taking in the `RenderPass` and fog color `Vector4f`
+        - `$SkyElement` - The element being rendered in the sky.
+    - `WeatherEffectRenderer#render`, `renderOit` combined into `render`, now taking a nullable `OitStage`
+    - `WorldBorderRenderer#render`, `renderOit` combined into `render`, now taking a nullable `OitStage`
+    - `ViewArea#getSections` - Returns the render section storage.
+- `net.minecraft.client.renderer.block.FluidRenderer$Output#getBuilder` replaced by `put`, taking in the XYZ `float`s, `BakedQuad`, tint color `tint`, brightness `int`, and light coordinates `int`; and returning nothing
+- `net.minecraft.client.renderer.blockentity`
+    - `AbstractSignRenderer`
+        - `BRIGHT_TEXT_COLORS` - The colors to use if the sign has glowing text.
+        - `DARK_TEXT_COLORS` - The colors to use if the sign does not have glowing text.
+        - `getDarkColor` replaced by `DARK_TEXT_COLORS`
+    - `BannerRenderer#DYED_PATTERN_COLOR` - The diffuse color to apply for the pattern layer.
+    - `BlockEntityRenderers`
+        - `bootstrap` - Registries the vanilla block entity renderers.
+        - `register` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.client.renderer.chunk`
+    - `ChunkSectionLayer`
+        - `pipeline` now takes in a `boolean` for whether to use the improved fog pipelines, a `boolean` for whether to handle the clouds with the improved fog pipelines, a `boolean` for whether to render in wireframe, the nullable `OitStage`, and a `boolean` for whether a water mask has been submitted
+        - `vertexFormat`  split into `vertexBufferFaceSize`, `vertexBufferBakedFaceSize`; not one-to-one
+        - `vertexBufferFaceSize` - The number of bytes that make up a face in the vertex buffer.
+        - `vertexBufferBakedFaceSize` - The number of bytes that make up the baked face in the vertex buffer.
+    - `ChunkSectionsToRender`
+        - `render` now takes in a `boolean` for whether to use the improved fog pipelines, a `boolean` for whether to handle the clouds with the improved fog pipelines, a `boolean` for whether to render in wireframe, the nullable `OitStage`, and a `boolean` for whether a water mask has been submitted instead of the nullable `RenderPipeline`s
+        - `renderGroup` now takes in the `$ImprovedFogTextures` and a `boolean` for whether a water mask has been submitted
+        - `renderLayers` is now `public` from `private`, taking in the `$ImprovedFogTextures`, a `boolean` for whether to render in wireframe, the nullable `OitStage`, and a `boolean` for whether a water mask has been submitted instead of the nullable `RenderPipeline`s
+        - `$DrawSeparate` now takes in a map of layers to a list of `$DrawSeparateDrawGroup`s instead of `RenderPass$Draw`s
+        - `$DrawSeparateDrawGroup` - A record containing the information to draw the calls to the provided buffers.
+        - `$ImprovedFogTextures` - A record containing textures for the sky, clouds, and the depth of the clouds.
+    - `SectionRenderDispatcher`
+        - `getStats` is removed
+        - `$RenderSection#hasCompileTaskScheduled` - Whether the compile task has been scheduled for this section.
+        - `$SectionTask`
+            - `isCancelled`, `isCompleted` are now volatile `boolean`s instead of `AtomicBoolean`s
+            - `runTask` - Runs the task on the provided buffers.
+            - `doTask` is now `protected` from `public`
+            - `cancel` replaced by `complete`
+                - New `cancel` method now sets `isCancelled` to `true`
+- `net.minecraft.client.renderer.debug`
+    - `EnvironmentAttributeDebugRenderer` - The debug renderer that draws a heatmap of the selected environment attribute values.
+    - `PathfindingRenderer#renderPath` now takes in an `int` for how many ticks remain until the next stuck detection check
+- `net.minecraft.client.renderer.entity`
+    - `EntityRenderDispatcher#extractShadow` - Extracts the shadow from the render state.
+    - `EntityRenderer#extractShadow` is now `public final` from `private`
+    - `EntityRenderers`
+        - `bootstrap` - Registers all vanilla entity renderers.
+        - `validateRegistrations` split into `validateRegistrations` and `collectMissingEntityRenderers`
+        - `collectMissingEntityRenderers` - Gets the list of entity renderer ids that are not present for an entity type.
+    - `FrostbiteRenderer` - The renderer for the frostbite entity.
+- `net.minecraft.client.renderer.entity.layers`
+    - `EquipmentLayerRenderer#renderLayers` now returns an `int` for the last order used by the rendering equipment.
+    - `FrostbiteOuterLayer` - Renders the outer layer of the frostbite entity.
+- `net.minecraft.client.renderer.entity.player.AvatarRenderer`
+    - `renderRightHand` -> `submitRightHand`
+    - `renderLeftHand` -> `submitLeftHand`
+- `net.minecraft.client.renderer.extract.LevelExtractor`
+    - `sectionStatistics` now takes in a `BiConsumer` for adding a `DebugFact`, no longer returning anything
+    - `entityStatistics` is removed, replaced by `getRenderedEntityCount`, `getTotalEntityCount`
+    - `getRenderedEntityCount` - The number of rendered entities.
+    - `getTotalEntityCount` - The total number of loaded entities.
+- `net.minecraft.client.renderer.fog`
+    - `FogData#shouldCreateBossFog` - Whether boss fog should be created.
+    - `FogRenderer#setupFog` now takes in a `boolean` for whether boss fog should be created
+- `net.minecraft.client.renderer.item.ItemModels#bootstrap` now takes in the client `WritableRegistry`, returning nothing
+- `net.minecraft.client.renderer.item.properties.conditional.ConditionalItemModelProperties#bootstrap` now takes in the client `WritableRegistry`, returning nothing
+- `net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperties#bootstrap` now takes in the client `WritableRegistry`, returning nothing
+- `net.minecraft.client.renderer.item.properties.select.SelectItemModelProperties#bootstrap` now takes in the client `WritableRegistry`, returning nothing
+- `net.minecraft.client.renderer.oit`
+    - `OitPipelineSet` is removed
+        - This is replaced by `RenderPipelines#dynamicPipeline`, which caches the pipelines lazily
+    - `OitRenderPassProvider` class is removed
+    - `OitStage#subpass` - The layout subpass for the associated stage.
+- `net.minecraft.client.renderer.pipeline.variant`
+    - `BlockRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering blocks.
+    - `DebugPrimitiveRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering debug primitive topology.
+    - `EntityRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering entities.
+    - `GuiRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering GUIs.
+    - `ItemRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering items.
+    - `LineRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering lines.
+    - `ParticleRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering particles.
+    - `RenderPipelineVariant` - A data holder of the information needed to construct a pipeline.
+    - `TerrainRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering terrain.
+    - `TextRenderPipelineVariant` - A pipeline variant containing information to construct a pipeline for rendering text.
+    - `VariantValuesList` - A list wrapper that only makes adding elements publicly accessible.
+- `net.minecraft.client.renderer.rendertype`
+    - `PreparedRenderType` no longer takes in the `ScissorState`, and now takes in a function mapping a nullable `OitStage` to the `RenderPipeline` to use instead of the base `RenderPipeline` and `OitPipelineSet`
+    - `RenderSetup`
+        - `builder` now takes in a function mapping a nullable `OitStage` to the `RenderPipeline` to use instead of the base `RenderPipeline`
+        - `nonOitBuilder` - A builder that provides a static `RenderPipeline` as long as the `OitStage` is null.
+        - `$Builder#setOitPipelines` is removed, replaced by the function provided in `RenderSetup#builder`
+    - `RenderType#pipeline` is removed
+    - `RenderTypes`
+        - `SECONDARY_BLOCK_OUTLINE`, `secondaryBlockOutline` replaced by `LINES`, `lines`
+        - `OIT_WATER_MASK` is removed
+- `net.minecraft.client.renderer.special.SpecialModelRenderers#bootstrap` now takes in the client `WritableRegistry`, returning nothing
+- `net.minecraft.client.renderer.state.OptionsRenderState#improvedFog` - Whether to use the improved fog pipelines.
+- `net.minecraft.client.renderer.state.gui`
+    - `BlitRenderState` now takes in the `GuiPipeline` instead of a `RenderPipeline`
+    - `ColoredRectangleRenderState` now takes in the `GuiPipeline` instead of a `RenderPipeline`
+    - `GuiElementRenderState#pipeline` now returns a `GuiPipeline` instead of a `RenderPipeline`
+    - `TiledBlitRenderState` now takes in the `GuiPipeline` instead of a `RenderPipeline`
+- `net.minecraft.client.renderer.state.level.SkyRenderState#shouldRenderDarkDisc` split into `hasSkyOccluder`
+    - `occluderStartAngle`, `occluderEndAngle` represent the specific fog angles that were originally hardcoded by the dark disc
+- `net.minecraft.client.renderer.texture`
+    - `AbstractTexture` is replaced by `TextureHandle` and `TextureResources`
+    - `Base64TextureProvider2d` - Provides a texture encoded as a base64 string.
+    - `CubeMapTexture` is replaced by `CubemapTextureProvider`
+    - `CubemapTextureProvider` - A texture provider for a cubemap.
+    - `Dumpable` merged into `TextureResources`
+    - `DynamicTexture` replaced by `TextureResources#from2dImage`
+    - `ExternalTextureProvider` - Provides a texture from some `TextureHandle`.
+    - `MipmappedTexture` replaced by `TextureProviderMipped2d`
+    - `MissingTextureAtlasSprite#MISSING_IMAGE_WIDTH`, `MISSING_IMAGE_HEIGHT` are now `public` from `private`
+    - `ReloadableTexture` replaced by `TextureProvider`
+    - `SimpleTexture` replaced by `TextureProvider2d`
+    - `SkinTextureDownloader` now implements `AutoCloseable`
+    - `TextureAtlas` no longer extends `AbstractTexture` or implements `TickableTexture` and `Dumpable`, instead implementing `AutoCloseable`
+        - The constructor now takes in the `TextureManager`
+        - `dumpContents` -> `dumpSpriteNames`, no longer throwing an `IOException`
+        - `getTexture` - Returns the atlas texture.
+    - `TextureContents` now implements `TextureProvider$IntermediaryResources`
+        - `load` now takes in a `ResourceProvider` instead of a `ResourceManager`
+    - `TextureHandle` - A handle to the data of the texture and how it should be sampled.
+    - `TextureManager` now implements `UncheckedAutoCloseable`
+        - `registerAndLoad` -> `registerProvider`, now taking in a `TextureProvider` instead of a `ReloadableTexture`, returning the `TextureHandle`; not one-to-one
+        - `registerForNextReload`, `register` are removed
+        - `getTexture` now returns the `TextureHandle` instead of an `AbstractTexture`
+        - `tick` is removed
+        - `dumpAllSheets` -> `dumpTextures`
+        - `$Entry` - A texture to load.
+    - `TextureProvider` - A provider that loads and creates the texture from disk.
+    - `TextureProvider2d` - A provider for a 2d texture.
+    - `TextureProviderMipped2d` - A provider for a mipped 2d texture.
+    - `TextureResources` - The loaded resources used to render the texture.
+    - `TickableTexture` is removed, replaced by `AtlasManager#tick`
+    - `VanillaTextureProvider2d` - Provides a texture from the vanilla pack resources.
+- `net.minecraft.client.renderer.texture.atlas.SpriteSources#bootstrap` now takes in the client `WritableRegistry`, returning nothing
+- `net.minecraft.client.resources.SkinManager` now implements `AutoCloseable`
+- `net.minecraft.client.resources.model.sprite.AtlasManager`
+    - `tick` - Ticks the animations in the atlas.
+    - `dumpAllSprites` - Dumps all sprites to the provided directory.
+- `net.minecraft.client.resources.sounds`
+    - `RidingEntitySoundInstance`, `RidingMinecartSoundInstance` now take in the `LocalPlayer` instead of the `Player`, and an `int` for the identifier of the riding sound
+    - `SimpleSoundInstance` now has an overload that takes in a `Holder<SoundEvent>`
+        - `forUI` - Constructs a sound instance for a user interface.
+        - `forPreview` - Constructs a sound instance when previewing sound volumes in the options menu.
+    - `SoundEventRegistration#getSubtitle` now returns a `Component` instead of a `String`
+    - `SoundInstance`
+        - `getOrResolve` replaced by `resolveAndSelectSound`, now returning a `boolean` instead of the `WeighedSoundEvents`
+        - `getSound`, `getSoundEvent` are no longer nullable
+- `net.minecraft.client.sounds`
+    - `SoundEngine`
+        - `MISSING_SOUND` is removed
+        - `getChannelDebugString` now takes in a `DebugFact`, no longer returning anything
+    - `SoundEventListener#onPlaySound` now takes in a `boolean` for if the sound engine has finished loading
+    - `SoundManager`
+        - `EMPTY_SOUND_LOCATION`, `EMPTY_SOUND`, `INTENTIONALLY_EMPTY_SOUND_LOCATION`, `INTENTIONALLY_EMPTY_SOUND_EVENT`, `INTENTIONALLY_EMPTY_SOUND` are removed
+        - `getChannelDebugString` -> `fillChannelDebug`, now taking in a `DebugFact`, no longer returning anything
+    - `WeighedSoundEvents` now takes in a `Component` for the subtitle instead of a `String`, and no longer takes in the `Identifier`
+    - `Weighted#getSound` is now nullable
+- `net.minecraft.commands`
+    - `CommandBox` - A dispatcher which can parse an input for some context.
+    - `CommandBuildContext` no longer extends `HolderLookup$Provider`
+        - `simple` no longer takes in the `HolderLookup$provider`.
+    - `CommandPermissionLevels` - The vanilla permission checks for validating the player is of some level.
+    - `Commands` now takes in a consumer of the `CommandDispatcher` rather than the `$CommandSelection` and `CommandBuildContext`
+        - `LEVEL_*` -> `CommandPermissionLevels#LEVEL_*`
+        - `createVanilla` - Creates the vanilla commands.
+        - `registerVanillaCommands` - Registers the vanilla commands to the provided dispatcher.
+        - `mapSource` is removed
+        - `performCommand` is now `static`, taking in the `CommandSourceStack` and `ParseBox$Result` instead of the `ParseResults`
+        - `getDispatcher` replaced by `suggestionBox`, `parseBox`
+            - `suggestionBox` is used for providing suggestions for a command
+            - `parseBox` is used for parsing the command to execute
+        - `validateParseResults` no longer specifies a method generic
+        - `getParseException` no longer specifies a method generic
+        - `createValidationContext` no longer takes in the `HolderLookup$Provider`
+        - `createCompilationContext` is removed
+    - `CommandSourceStack` now implements `PermissionSetSupplier` instead of `SharedSuggestionProvider`
+        - `registryAccess` replaced by `holderGetters`, `holderLookups`
+        - `sendSuccessAsServer` - Sends the success message as the `MinecraftServer`.
+        - `sendSuccess` now has a `public static` overload that also takes in the `MinecraftServer`, `CommandSource`, whether the message should be silent `boolean`, and the supplied `Component` name
+    - `ExecutionCommandSource` no longer extends `PermissionSetSupplier`
+        - `dispatcher` is removed
+    - `ParseBox` - A dispatcher that is used to parse a command to execute.
+    - `ParseContext` - The context defining how a command can be parsed.
+    - `PlaceholderRegistries` - A wrapper around the registries, which can selectively make its contents visible or invisible to the caller.
+    - `ServerPlayerSuggestionContext` - The suggestion context for the wrapped server player.
+    - `SharedSuggestionProvider` -> `SuggestionContext`
+        - `server` - The minecraft server.
+        - `level` - The current level the context is within.
+        - `entity` - The current entity the context is applied for.
+        - `position` - The current location of the context.
+        - `registryAccess` -> `holderLookups`, `holderGetters`
+        - `enabledFeatures` -> `ParseContext#enabledFeatures`
+        - `suggestObjectiveNames` - Suggests the name of a current scoreboard objective.
+        - `listSuggestions` -> `suggestREgistryElements`, parameters reordered
+        - `suggest2DCoordinates` -> `suggestXZCoordinates`
+        - `$ElementSuggestionType` is now `public` from package-private
+            - `shouldPrefixTags` - Whether tags should be prefixed with a `#`.
+        - `$Provider` - Provides the suggestions from some context.
+        - `$TextCoordinates` is now a record, `public` from package-private
+    - `SuggestionBox` - A dispatcher that is used to suggest valid command node arguments.
+- `net.minecraft.commands.arguments`
+    - All arguments now implement `SerializableArgument` or its subtypes (e.g.,  `SerializableArgument$ContextFree`, `ParserBasedArgument`)
+    - Arguments have a `TYPE`, which is used to register the argument for use in a command
+    - Arguments with a no-param constructor have a public `INSTANCE` object
+    - Constructors are typically either `private` or `public`
+    - The `ArgumentType` static function passed to `Commands#argument` is still an `ArgumentType`, which is converted via `SerializableArgument$Type#toBrigadier`
+        - `CommandContext` arguments now specify a wildcard instead of some type for the generic
+        - Functions no longer take in the `CommandBuildContext`
+    - `parse(StringReader)`, `parse(StringReader, S)` methods now take a `ParseContext` instead of an arbitrary generic (i.e. `CommandSourceStack`)
+    - `BooleanArgument` - A serializable command argument for a `boolean`.
+    - `BrigadierWrapperArgument` - A wrapper around the brigadier argument type.
+    - `ComponentArgument#ERROR_INVALID_COMPONENT` is removed
+    - `DimensionArgument#parse` now returns a `ResourceKey<Level>` instead of an `Identifier`
+    - `DoubleArgument` - A serializable command argument for a `double`.
+    - `EntityAnchorArgument#anchor` is now an argument type of an `$Anchor`
+    - `EntityArgument`
+        - `MAP_CODEC`, `STREAM_CODEC` - Codecs for the argument type.
+        - `getSuggestedEntities` - Gets the stream of `Entity`s that match the command argument.
+            - `$Info` replaced by `TYPE`
+    - `FloatArgument` - A serializable command argument for a `float`.
+    - `HexColorArgument#INSTANCE` - The singleton of the argument.
+    - `IntegerArgument` - A serializable command argument for a `int`.
+    - `LongArgument` - A serializable command argument for a `long`.
+    - `ParticleArgument#readParticle(StringReader, HolderLookup$Provider)` is removed
+    - `PatternStringArgument` - A serializable command argument for a `Pattern`.
+    - `ResourceArgument` no longer specifies a generic
+        - The constructor is now `private` from `public`, no longer taking in the `CommandBuildContext`
+        - `getMobEffect` is removed
+        - `getStructure` - Gets a holder for the command-referenced `Structure`.
+        - `getStructureTemplatePool` - Gets a holder for the command-referenced `StructureTemplatePool`.
+        - `getLearnableRecipe` - Gets a holder for the command-referenced `Recipe` that is not special.
+        - `getAdvancement` - Gets a holder for the command-referenced `Advancement`.
+        - `$Info` replaced by `TYPE`
+    - `ResourceKeyArgument` class is removed
+    - `ResourceOrIdArgument` is now `abstract`, taking in generics for for the original raw object passed around and the new value provided to the argument type
+        - The constructor no longer takes in the `CommandBuildContext`
+        - `floatProvider`, `getFloatProvider` -> `ContextFloatProviderArgument#floatProvider`, `getFloatProvider`; taking in the `ContextKeySet` instead of the `CommandBuildContext`
+        - `intProvider`, `getIntProvider` -> `ContextFloatProviderArgument#intProvider`, `getIntProvider`; taking in the `ContextKeySet` instead of the `CommandBuildContext`
+        - `dialog`, `getDialog` -> `DialogArgument#dialog`, `getDialog`
+        - `feature`, `getFeature` -> `FeatureArgument#feature`, `getFeature`; no longer taking in the `CommandBuildContext`
+        - `lootModifier`, `getLootModifier` -> `LootModifierArgument#lootModifier`, `getLootModifier`; taking in the `ContextKeySet` instead of the `CommandBuildContext`
+        - `lootPredicate`, `getLootPredicate` -> `LootModifierArgument#lootPredicate`, `getLootPredicate`; taking in the `ContextKeySet` instead of the `CommandBuildContext`
+        - `lootTable`, `getLootTable` -> `LootTableArgument#lootTable`, `getLootTable`; taking in the `ContextKeySet` instead of the `CommandBuildContext`
+        - `convert` - Converts the raw generic to the argument type value generic.
+        - `$ContextFloatProviderArgument` -> `ContextFloatProviderArgument`, now extending `ValidatableResourceOrIdArgument`
+        - `$ContextIntProviderArgument` -> `ContextIntProviderArgument`, now extending `ValidatableResourceOrIdArgument`
+        - `$DialogArgument` -> `DialogArgument`, now extending `ResourceOrIdArgument$Simple`
+        - `$FeatureArgument` -> `FeatureArgument`, now extending `ResourceOrIdArgument$Simple`
+        - `$LootModifierArgument` -> `LootModifierArgument`, now extending `ValidatableResourceOrIdArgument`
+        - `$LootPredicateArgument` -> `LootPredicateArgument`, now extending `ValidatableResourceOrIdArgument`
+        - `$LootTableArgument` -> `LootTableArgument`, now extending `ValidatableResourceOrIdArgument`
+        - `$Simple` - A resource / id argument which operates on the raw object and passes the `Holder`-wrapped value to the argument type.
+    - `ResourceOrTagArgument` is now `private` from `public`
+        - `$Info` replaced by `TYPE`
+    - `ResourceOrTagKeyArgument` class is removed
+    - `ResourceSelectorArgument`
+        - `parse` now returns a `$Result` instead of a collection of `Holder$Reference`s
+        - `getAndLookupSelectedResources` - Gets the selected resource and returns the stored collection of `Holder$Reference`s.
+        - `$Info` replaced by `TYPE`
+        - `$Result` - Obtains the collection of `Holder$Reference`s for a given registry and pattern.
+    - `ScoreHolderArgument` is now `private` from `public`
+        - `EMPTY_WILDCARD` - Supplies an empty list.
+        - `TRACKED_PLAYERS_WILDCARD` - Supplies the score holders for the players on the scoreboard.
+        - `getName` now takes in a `$WildcardSupplier` and an optional `MinecraftServer`
+        - `getNames` now takes in a `$WildcardSupplier` and an optional `MinecraftServer`
+        - `getNamesWithDefaultWildcard` replaced by `TRACKED_PLAYERS_WILDCARD`
+        - `getSuggestedNames` - Gets the suggested values for the argument.
+        - `$Info` replaced by `TYPE`
+        - `$ContextFreeResult` - A result that does not need the `CommandSourceStack`.
+        - `$Result`
+            - `getNames` now takes in a `$WildcardSupplier` instead of the supplied collection of `ScoreHolder`s, and the `MinecraftServer`
+            - `getSuggestedNames` - Gets the suggested values for the argument.
+        - `$WildcardSupplier` - Supplies the `ScoreHolder`s from the server.
+    - `SerializableArgument` - An serializable argument used by a command.
+    - `SerializableArgumentTypes` - All vanilla argument types.
+    - `SlotSourceArgument$HolderResult`, `$LiteralResult`, `$Result` replaced by `$SlotResult`; not one-to-one
+    - `StringArgument` - A serializable command argument for a `String`.
+    - `StyleArgument#ERROR_INVALID_STYLE` is removed
+    - `TimeArgument`
+        - `time()` -> `unboundedTime`
+        - `time` can now optionally take in a maximum value
+        - `$Info` replaced by `TYPE`
+    - `ValidatableArgument` - A command argument that can be validated against some `ContextKeySet`.
+    - `ValidatableResourceOrIdArgument` - A command argument that can validate a resource against some `ContextKeySet`.
+    - `ValidationWrapper` - A wrapper that validates a `Holder` result against some `ContextKeySet`.
+- `net.minecraft.commands.arguments.blocks`
+    - `BlockPredicateArgument$Result#requiresNbt` is removed
+    - `BlockStateArgument` is now `private` from `public`
+    - `BlockStateParser`
+        - `parseForBlock` now takes in `HolderGetter` instead of a `HolderLookup`
+        - `parseForTesting` now takes in `HolderGetter` instead of a `HolderLookup`
+        - `fillSuggestions` now takes in a `CommandContext` instead of a `HolderLookup`
+- `net.minecraft.commands.arguments.coordinates`
+    - `ColumnPosArgument#ERROR_NOT_COMPLETE` is removed
+    - `Coordinates`
+        - `parseXYZ` - Parses the XYZ coordinates.
+        - `parseXZ` - Parses the XZ coordinates.
+        - `suggestAbsoluteCoordinates` - Suggests the absolute coordinates (e.g., the block hit result location).
+        - `suggestRelevantCoordinates` - Suggests some relevant coordinates (e.g., the block position of the hit result).
+    - `LocalCoordinates` is now an `interface` instead of a `record`
+        - `apply` -> `$XYZ#apply`
+        - `parse` -> `parseXYZ`
+        - `parseXZ` - Parses the XZ coordinates.
+        - `$XYZ` - The local coordinates of a XYZ position.
+        - `$XZ` - The local coordinates of a XZ position.
+    - `Vec2Argument#ERROR_NOT_COMPLETE` -> `WorldCoordinates#ERROR_NOT_COMPLETE_2D`
+    - `Vec3Argument`
+        - `ERROR_NOT_COMPLETE` -> `WorldCoordinates#ERROR_NOT_COMPLETE_3D`
+        - `ERROR_MIXED_TYPE` -> `WorldCoordinates#ERROR_MIXED_TYPE`
+    - `WorldCoordinate`
+        - `INT_PARSER` - A parser for the world coordinates with integer values.
+        - `DOUBLE_PARSER_CENTER` - A parser for the world coordinates with double values, adding `0.5` to any absolute, non-decimal value.
+        - `DOUBLE_PARSER_CORNER` - A parser for the world coordinates with double values.
+        - `doubleParser` - Gets the parser to use for the `double` world coordinate.
+        - `$Parser` - Parses a `WorldCoordinate` from the string.
+    - `WorldCoordinates`
+        - `UNUSED` - An empty world coordinate.
+        - `parseInt` -> `parseXYZ`, now taking in `WorldCoordinate$Parser`s for the horizontal XZ and vertical Y
+        - `parseDouble` -> `parseXZ`, now taking in a `WorldCoordinate$Parser` instead of a `boolean` for whether to center the entity
+- `net.minecraft.commands.arguments.item`
+    - `ComponentPredicateParser`
+        - `createGrammar` no longer takes in the `ComponentPredicateParser$Context`
+        - `$Context` now extends `CommandParserState`
+            - `forElementType` no longer takes in the `ImmutableStringReader`
+            - `listElementTypes` -> `elementTypeSuggestion`, now returning a `Suggestion`
+            - `forTagType` no longer takes in the `ImmutableStringReader`
+            - `listTagTypes` -> `tagTypeSuggestion`, now returning a `Suggestion`
+            - `lookupComponentType` no longer takes in the `ImmutableStringReader`
+            - `listComponentTypes` -> `componentTypeSuggestion`, now returning a `Suggestion`
+            - `createComponentTest` no longer takes in the `ImmutableStringReader`
+            - `listPredicateTypes` -> `predicateTypeSuggestion`, now returning a `Suggestion`
+            - `createPredicateTest` no longer takes in the `ImmutableStringReader`
+    - `FunctionArgument`
+        - `getRawFunction` - Gets the raw function `$Result` used to create the `CommandFunction`.
+        - `$Result#create`, `unwrap`, `unwrapToCollection` now take in the `CommandSourceStack` instead of the `CommandContext`
+    - `ItemArgument` is now `private` from `public`
+    - `ItemParser` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+        - `fillSuggestions` now takes in a `CommandContext`, potentially throwing a `CommandSyntaxException`
+        - `$SuggestionsVisitor#resolveSuggestions` now takes in a `CommandContext`, potentially throwing a `CommandSyntaxException`
+        - `$Visitor#visitSuggestions` now takes in a `SuggestionContext$Provider` instead of the raw function
+    - `ItemPredicateArgument` is now `private` from `public`
+        - `itemPredicate` now returns an argument type of a `$Result`
+        - `$ComponentWrapper` is now `public` from `private`
+        - `$Context` is now `public` from `private`
+        - `$PredicateWrapper` is now `public` from `private`
+- `net.minecraft.commands.arguments.selector`
+    - `EntitySelector#findSuggestions` - Returns a stream of entities that match the selector settings.
+    - `EntitySelectorParser#allowSelectors` is removed
+- `net.minecraft.commands.functions`
+    - `CommandFunction`
+        - `instantiate` no longer takes in the `CommandDispatcher`
+        - `fromLines` now takes in the `CommandParser$Provider` instead of the `CommandDispatcher` and generic compilation context
+        - `parseCommand` now takes in the `CommandParser` instead of the `CommandDispatcher` and generic compilation context
+    - `CommandParser` - An interface that defines how to parse a command.
+    - `FunctionBuilder`
+        - `addMacro` no longer takes in the generic compilation context
+        - `build` now takes in the `CommandParser$Provider`
+    - `MacroFunction` is now package-private from `public`
+- `net.minecraft.commands.suggestions`
+    - `AskServer` - A suggestion that queries the server through the `ServerboundCommandSuggestionPacket`.
+    - `CustomSuggestion` - An interface that generates suggestions from some context.
+    - `SerializableCustomSuggestion` - A suggestion that can be serialized across the network.
+    - `ServerOnlyCustomSuggestion` - A suggestion that can only be generated where the `MinecraftServer` is present.
+    - `SuggestAvailableSounds` - Suggests all loaded sounds that can be played.
+    - `SuggestionProviders` - A utility that creates a `SuggestionProvider` from a server-only suggestion.
+    - `SuggestLiteralString` - Suggests the stored string values.
+    - `SuggestPostEffects` - Suggests all loaded post effects that can be applied.
+    - `SuggestSummonableEntities` - Suggests all entities where `EntityType#canSummon` is true.
+- `net.minecraft.commands.synchronization`
+    - `ArgumentTypeInfo` replaced by `SerializableArgument`, `SerializableArgument$Type`, not one-to-one
+    - `ArgumentTypeInfos` replaced by `SerializableArgumentTypes`, not one-to-one
+    - `ArgumentUtils` -> `.commands.ArgumentUtils`
+        - `findUsedArgumentTypes` replaced by `CommandNode#findAmbiguities`, not one-to-one
+    - `SingletonArgumentInfo` replaced by `SerializableArgument$ContextFree`, not one-to-one
+    - `SuggestionProviders` -> `.commands.suggestions.SerializableSuggestionTypes`, not one-to-one
+        - `ASK_SERVER` replaced by `AskServer`
+        - `AVAILABLE_SOUNDS` replaced by `SuggestAvailableSounds`
+        - `SUMMONABLE_ENTITIES` replaced by `SuggestSummonableEntities`
+        - `POST_EFFECTS` replaced by `SuggestPostEffects`
+        - `CODEC`, `STREAM_CODEC` - The serialization codecs.
+        - `register`, `cast`, `getProvider`, `getName` replaced by `BuiltInRegistries#COMMAND_SUGGESTION_TYPE`; not one-to-one
+        - `boostrap` - Registers the vanilla entries.
+- `net.minecraft.commands.synchronization.brigadier`
+    - `DoubleArgumentInfo` replaced by `DoubleArgument`, not one-to-one
+    - `FloatArgumentInfo` replaced by `FloatArgument`, not one-to-one
+    - `IntegerArgumentInfo` replaced by `IntegerArgument`, not one-to-one
+    - `LongArgumentInfo` replaced by `LongArgument`, not one-to-one
+    - `StringArgumentSerializer` replaced by `StringArgument`, not one-to-one
+- `net.minecraft.core`
+    - `BlockPos` is no longer annotated with `@Immutable`
+        - `horizontalRays` - An iterable returning the `BlockPos`es from the origin stretching along the horizontal plane to the given distance.
+        - `horizontalAtDistance` - An iterable returning the `BlockPos`es at the given distance along the horizontal plane.
+    - `Cloner#clone` now takes in `HolderGetter$Provider`s instead of `HolderLookup$Provider`s
+    - `HolderGetter$Provider#withFallback` - Wraps the provider with another provider to fall back on if the element is not present.
+    - `HolderLookup$Provider`
+        - `createSerializationContext` -> `HolderGetter$Provider#createSerializationContext`
+        - `filterFeatures` - Creates a lookup containing only the filtered elements.
+    - `HolderSet$Named` is now `protected` from package-private
+    - `Direction#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
+    - `Registry`
+        - `holders` - An iterable of the registered holder references.
+        - `register` now has overloads that take in a `WritableRegistry` instead of a `Registry`
+        - `getTagOrEmpty` -> `HolderGetter#getTagOrEmpty`
+    - `RegistryAccess` now implements `IdMapProvider`
+    - `Vec3i` is no longer annotated with `@Immutable`
+- `net.minecraft.core.component`
+    - `BlockTransformer$BlockTransformData#sound` is now `Optional`-wrapped
+    - `DataComponents`
+        - `DISPENSE_BEHAVIOR` - A component that defines how an item should behave when dispensed from a dispensor.
+        - `bootstrap` is removed
+- `net.minecraft.core.component.predicates.DataComponentPredicates#bootstrap` is removed
+- `net.minecraft.core.dispenser`
+    - `BoatDispenseItemBehavior` -> `PlaceBoatDispenseBehavior`
+    - `BrushArmadilloDispenseBehavior` - Brushes off the scute of a nearby armadillo.
+    - `ChargeRespawnAnchorDispenseBehavior` - Charges the respawn anchor.
+    - `ConvertToMudDispenseBehavior` - Turns the block into mud, if allowed.
+    - `DefaultDispenseItemBehavior` -> `DropItemDispenseBehavior`
+        - `execute` -> `spawnItem`, now `public static` from `protected`
+        - `playSound` split into `DispenseBehavior#playSuccessSound`, `playFailureSound`
+        - `playAnimation` -> `DispenseBehavior#playAnimation`
+        - `consumeWithRemainder` -> `DispenseBehavior#consumeWithRemainder`, now `public static` from `protected`
+    - `DispenseBehaviorIds` - All vanilla resource keys for the dispense behaviors.
+    - `DispenseBehaviorTypes` - All registered vanilla dispense behavior types.
+    - `DispenseItemBehavior` -> `DispenseBehavior`
+        - `LOGGER` is removed
+        - `NOOP` replaced by `DispenseBehaviorIds#DEFAULT` implementation
+        - `dispense` -> `execute`, now returning a `$DispenseResult` instead of an `ItemStack`
+            - `dispense` still exists, taking in the behaviors to iterate over
+        - `bootStrap` replaced by `DispenseBehaviors#bootstrap`, now taking in the `BootstrapContext`
+            - `playDefaultAnimation` - The default animation to play on dispense (i.e., shoot particles).
+        - `codec` - The codec used to serialize the behavior.
+        - `$DispenseResult` - The result when trying to use a behavior: either `$Success`, `$Failure`, or `$StoppingFailure`.
+    - `EmptyBucketDispenseBehavior` - Empties the dispensed bucket.
+    - `EquipChestBehavior` - Equips a chest onto an `AbstractChestedHorse` if not already equipped.
+    - `EquipmentDispenseItemBehavior` -> `EquipDispenseBehavior`
+    - `FillBottleDispenseBehavior` - Fills the bottle in the dispenser with either honey or the nearby liquid.
+    - `FillBucketDispenseBehavior` - Fills the bucket with the liquid based on `BucketPickup`.
+    - `FlintAndSteelDispenseItemBehavior` -> `IgniteDispenseBehavior`
+    - `GrowPlantDispenseBehavior` - Applies bonemeal to a crop or water plant.
+    - `InsertIntoContainerDispenseBehavior` - Inserts an item into the container using the `HopperBlockEntity` methods.
+    - `MinecartDispenseItemBehavior` -> `PlaceMinecartDispenseBehavior`
+    - `OptionalDispenseItemBehavior` replaced by `DispenseBehavior$DispenseResult`, not one-to-one
+    - `PlaceArmorStandDispenseBehavior` - Spawns an armor stand.
+    - `ProjectileDispenseBehavior` -> `ShootProjectileDispenseBehavior`, not one-to-one
+    - `ShearsDispenseItemBehavior` -> `ShearDispenseBehavior`
+    - `ShulkerBoxDispenseBehavior` -> `PlaceBlockDispenseBehavior`
+    - `SpawnEggItemBehavior` -> `SpawnMobDispenseBehavior`
+    - `SpawnGolemFromCarvedPumpkinDispenseBehavior` - Spawns an golem when attempting to place the carved pumpkin.
+    - `SpawnTNTDispenseBehavior` - Spawns a primed TNT if the tnt explodes gamerule is not false.
+    - `SpawnWitherFromWitherSkeletonSkullDispenseBehavior` - Spawns a wither skeleton when attempting to place the wither skeleton skull.
+    - `SulfurCubeBlockDispenseItemBehavior` -> `EquipSulfurCubeDispenseBehavior`
+    - `TransformBlockDispenseBehavior` - Applies the `BlockTransformer` to the faced block.
+- `net.minecraft.core.particles`
+    - `BubbleColumnUpParticleOptions` - The options for the particles moving up in a bubble column.
+    - `ParticleTypes`
+        - `ITEM_SNOWBALL` is removed
+        - `FREEZING` - Particles emitted by entities affected by the freezing effect.
+    - `WaterCurrentDownParticleOptions` - The options for the particles moving down in a bubble column.
+- `net.minecraft.core.registries`
+    - `BuiltInRegistries`
+        - `COMMAND_ARGUMENT_TYPE` is now a registry of `SerializableArgument$Type`
+        - `COMMAND_SUGGESTION_TYPE` - A registry containing the types for custom command suggestions.
+        - `DISPENSE_BEHAVIOR_TYPE` - A registry containing the types for dispense behaviors.
+        - `registerSimple` -> `BuiltinRegistryBuilder#registerSimple`, now `public` from `private`
+        - `registerSimpleWithIntrusiveHolders` -> `BuiltinRegistryBuilder#registerSimpleWithIntrusiveHolders`, now `public` from `private`
+        - `registerDefaulted` -> `BuiltinRegistryBuilder#registerDefaulted`, now `public` from `private`
+        - `registerDefaultedWithIntrusiveHolders` -> `BuiltinRegistryBuilder#registerDefaultedWithIntrusiveHolders`, now `public` from `private`
+        - `internalRegister` -> `BuiltinRegistryBuilder#internalRegister`, now `public` from `private`
+        - `bootStrap` -> `BuiltinRegistryBuilder#bootStrap`
+            - Original `bootStrap` method still exists, which calls the builder bootstrap
+        - `acquireBootstrapRegistrationLookup` is removed
+        - `$RegistryBootstrap` -> `BuiltinRegistryBuilder$RegistryBootstrap`, now `public` from `private`
+    - `BuiltinRegistryBuilder` - A builder for creating a registry set.
+    - `BuiltInRegistries`, `Registries#RULE_TEST_TYPE` is now a registry of `MapCodec`s instead of `RuleTestType`s
+    - `IdMapProvider` - A provider which gets an `IdMap` for some registry key.
+    - `Registries`
+        - `BLOCK_SOUND_SET` - Registry key for the `BlockSoundSet` world datapack registry.
+        - `COMMAND_ARGUMENT_TYPE` is now a registry key for `SerializableArgument$Type`
+        - `COMMAND_SUGGESTION_TYPE` - A registry key of the types for custom command suggestions.
+        - `DISPENSE_BEHAVIOR_TYPE` - A registry key of the types for dispense behaviors.
+        - `DISPENSE_BEHAVIOR` - A registry key of the dispense behaviors to apply in order.
+- `net.minecraft.data`
+    - `BlockFamilies`
+        - `PACKED_ICE`, `PACKED_ICE_BRICKS` - Families for the packed ice variants.
+        - `SNOW_BLOCK`, `SNOW_BRICKS` - Families for the snow variants.
+        - `CALCITE`, `POLISHED_CALCITE`, `POLISHED_CALCITE_BRICKS` - Families for the calcite variants.
+    - `DataProvider#saveStable` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+    - `DispenseBehaviors` - All registered vanilla dispense behaviors.
+- `net.minecraft.data.info`
+    - `BiomeParametersDumpReport` now takes in the `CompletableFuture` for a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+    - `CommandsReport` no longer takes in the `CompletableFuture`
+    - `LootContextReport` - Dumps the registered `ContextKeySet`s.
+- `net.minecraft.data.recipes.RecipeProvider`
+    - `trimSmithing` now takes in an `ResourceKey` instead of the `Item` itself for the trim template
+    - `has` now has an overload that takes in a `Holder`-wrapped `Item`
+- `net.minecraft.data.tags`
+    - `BlockItemTagAppender`
+        - `addAll(ColorCollection)` -> `addAll(Group)`
+        - `addAll(WeatheringCopperCollection<ResourceKey<Element>>)` -> `addAllBlockItems(Group<BlockItemId>)`
+    - `BlockSoundSetTagsProvider` - Tag provider for block sound sets.
+- `net.minecraft.data.worldgen.BiomeDefaultFeatures`
+    - `addIceCaveOres`, `addIceCaveUndergroundVariety`, `addIceCavesFeatures` - Features for the ice caves.
+- `net.minecraft.data.worldgen.biome.OverworldBiomes#iceCaves` - Ice cave biome.
+- `net.minecraft.gametest.framework`
+    - `BuiltinTestFunctions#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `GameTestInstance#bootstrap`, `register` now take in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `GameTestHelper`
+        - `setBlock` now has an overload to take in the `int` update flags
+        - `moveTo` now takes in an `Entity` instead of a `Mob`
+        - `assertBlockPresent` now has an overload that takes in two `BlockPos`es that check all blocks in-between
+        - `assertBlockNotPresent` now has an overload that takes in two `BlockPos`es that check all blocks in-between
+        - `isNonPlayerEntity` - If the entity is not a player or non-authorative on the client.
+        - `spawnWithNoFreeWill` now has an overload that takes in the nullable `EntitySpawnReason`
+    - `GameTestServer#getTestsForSelection` now takes in a `HolderLookup$Provider` instead of a `RegistryAccess`
+    - `TestEnvironmentDefinition#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing`
+    - `TestFunctionLoader#runLoaders` now takes in a `WritableRegistry` instead of a `Registry`
+- `net.minecraft.gizmos`
+    - `CircleGizmo` now takes in the plane the circle should be drawn along
+        - `$Plane` - The plane the circle is drawn on.
+    - `GizmoProperties#withEntityHitboxes` - Whether the gizmo should be rendered when the debug entity hitboxes are on.
+    - `Gizmos#circle` now has an overload that specifies the `CircleGizmo$Plane`
+    - `SimpleGizmoCollector$GizmoInstance#isWithEntityHitboxes` - If the gizmo should be rendered when the debug entity hitboxes are on.
+- `net.minecraft.nbt`
+    - `SnbtGrammar#escapeControlCharacters` -> `StringTag#escapeControlCharacters`
+    - `SnbtOperations`
+        - `BUILTIN_IDS` is now a `Suggestion` instead of a `SuggestionSupplier`
+        - `$BuiltinOperation#run` now takes in a `ParseState<CommandParserState>` instead of a `ParseState<StringReader>`
+    - `TagParser`
+        - `ELEMENT_SEPARATOR` -> `TagUtil#ELEMENT_SEPARATOR`
+        - `NAME_VALUE_SEPARATOR` -> `TagUtil#NAME_VALUE_SEPARATOR`
+        - `parseFully` now takes in a `CommandParserState` instead of a `StringReader`
+    - `TagUtil` - A utility for constants used by tags.
+- `net.minecraft.network`
+    - `Connection`
+        - `PACKET_HANDLER_ERROR_DISCONNECT_REASON` - The display message for disconnect due to a packet handler error.
+        - `initiateServerboundStatusConnection` now takes in the `ServerConnectionDetails` instead of the hostname `String` and `int` port
+        - `initiateServerboundPlayConnection` now takes in the `ServerConnectionDetails` instead of the hostname `String` and `int` port
+        - `setInboundEncryptionKey`, `setOutboundEncryptionKey` - Sets the cipher used for the passed key for the pipelines.
+        - `setupInboundCompression`, `setupOutboundCompression` - Sets the compression threshold used for the pipelines.
+        - `channelId` - The identifier of the channel.
+        - `disconnectNonBlocking` - Closes the channel without awaiting.
+        - `handleDisconnectionOnShutdown` - Handles the chanel disconnection when the server is shutdown.
+        - `$ClientboundDisconnectPacketType` - The type of disconnect packet to send.
+    - `FriendlyByteBuf#readFixedSizeByteArray` - Reads a byte array of the given size.
+    - `PacketListener#onPacketError` -> `PacketProcessor$Handler#onPacketError`
+    - `PacketProcessor`
+        - `scheduleIfPossible` generic must now also be a subtype of `$Handler`
+        - `$Handler` - A packet handler for if an error occurs.
+    - `QueryProperties` - The query parameters for an HTTP request.
+    - `RegistryFriendlyByteBuf` can now optionally take in the `IdMapProvider`
+        - `registryAccess` -> `registries`
+        - `ids` - The id mapping for registry keys to their registries.
+    - `ServerConnectionDetails` - The common details used to make a server connection.
+- `net.minecraft.network.codec`
+    - `ByteBufCodecs`
+        - `PUBLIC_KEY_SIZE`, `MAX_PUBLIC_KEY_LENGTH` are removed
+        - `PUBLIC_KEY` split into `X509_RSA_PUBLIC_KEY`, `X509_XDH_PUBLIC_KEY`
+        - `idMapper` replaced by `enumCodec`, `sparseEnumCodec`
+        - `fromCodec(Codec)` is removed
+        - `fixedSizeByteArray` - Handles a bute array of the given size.
+        - `$RegistryEntryStreamCodec` no longer provides the `R` generic, instead using the `T` generic
+    - `EnumStreamCodec` - A network codec that syncs an enum.
+- `net.minecraft.network.chat`
+    - `ChatType#bind` now takes in a `HolderGetter$Provider` instead of a `RegistryAccess`
+    - `CommonComponents#XBOX_SETTINGS` - The component for the xbox settings text.
+    - `Component`
+        - `STRING_SIZE_LIMIT` - The maximum size of a string produced by a component.
+        - `getString(int)` -> `FormattedText#getString`
+        - `toFlatList` is removed
+        - `contains` is removed
+    - `ComponentContents#visit` -> `visitUnbounded`
+    - `FormattedText`
+        - `DEFAULT_MAX_ITERATION` - The maximum number of iterations that can be performed when visiting some formatted text.
+        - `visit` -> `visitUnbounded`
+            - `visit` now can specify a teriminator indicating how many pieces of content to go through
+        - `visitWithoutResult` - Visits the elements in the text, ignoring whether a terminator was provided.
+        - `getString` now takes in an `int` limit
+        - `$ContentConsumer#bounded` - Creates a consumer that terminates with the given terminator after viewing the given number of content pieces.
+        - `$StyledContentConsumer#bounded` - Creates a consumer that terminates with the given terminator after viewing the given number of content pieces.
+    - `SignableCommand#hasSignableArguments` -> `requiresSignature`
+        - Now has an overload that takes in nothing
+- `net.minecraft.network.chat.numbers.NumberFormatTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.network.codec.ByteBufCodecs`
+    - `PATTERN` - A string network codec compiled into a `Pattern`.
+    - `$RegistryEntryStreamCodec` - A network codec for a registry entry.
+- `net.minecraft.network.protocol.PacketUtils#ensureRunningOnSameThread` generic must also be a subtype of `PacketProcessor$Handler`
+- `net.minecraft.network.protocol.common`
+    - `ClientboundTransferPacket` now takes in a map of query properties
+    - `ClientCommonPacketListener` now implements `PacketProcessor$Handler`
+    - `ServerCommonPacketListener` now implements `PacketProcessor$Handler`
+- `net.minecraft.network.protocol.common.custom`
+    - `ModListPayload` - A payload intended to inform servers about client mods.
+    - `PropertyMap` - A map of identifiers to strings, with a max size of 32 elements.
+- `net.minecraft.network.protocol.cookie.ServerCookiePacketListener` now extends `ServerboundPacketListener`
+- `net.minecraft.network.protocol.game`
+    - `ClientboundAddEntityMotionPacket` - A packet that sends the impulse an entity receives with the given network id receives.
+    - `ClientboundBlockEntityDataPacket#create` update tag function now takes in a `HolderGetter$Provider` instead of a `RegistryAccess`
+    - `ClientboundCommandsPacket` now implements `Packet<ClientCommonPacketListener>` instead of `Packet<ClientGamePacketListener>`
+        - The constructor now takes in a `RootCommandNode<T>` where `T` extends the original generic
+        - `getRoot` no longer takes in the `CommandBuildContext`
+        - `$LiteralNodeStub#STREAM_CODEC` - The network codec for the literal node id.
+        - `$NodeBuilder#createArgument` now takes a nullable `CustomSuggestion` instead of an `Identifier`
+        - `$NodeInspector#suggestionId` is removed
+    - `ClientboundEntityPositionSyncPacket` now takes in the Y head rotation `float`
+    - `ClientboundExplodePacket` no longer takes in the player knockback `Optional<Vec3>`
+        - `explosionParticle`, `explosionSound` are now `Optional`-wrapped
+        - `playSound` is removed
+    - `ClientboundTakeItemEntityPacket` is now a `record`
+    - `ClientboundTrackedWaypointPacket$Operation#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
+    - `ClientGamePacketListener`
+        - `handleAddEntityMotion` - Handles the entity impulse sent from the server.
+        - `handleCommands` -> `ClientCommonPacketListener#handleCommands`
+    - `CommonPlayerSpawnInfo` no longer takes in the `long` seed and `boolean` debug flag
+    - `ServerboundPlayerActionPacket$Action#CANCEL_USE_ITEM` - Sent when the player cancels the use of an item (i.e., pausing the game when using an item).
+    - `ServerboundSignUpdatePacket#MAX_STRING_LENGTH` is now `public` from `private`
+    - `ServerPacketListener` is removed
+    - `VecDelta$Stepped` now takes in a `boolean` for whether the position steps should reset the previous step interpolation data
+- `net.minecraft.network.protocol.handshake`
+    - `ClientIntent`
+        - `STREAM_CODEC` - The network codec.
+        - `byId`, `id` are now `private` from `public`
+    - `ServerHandshakePacketListener` now extends `ServerboundPacketListener`
+- `net.minecraft.network.protocol.login`
+    - `ClientboundApplyOptionsPacket` - A clientbound packet that sends the connection option flags.
+    - `ClientboundHelloPacket` -> `ClientboundKeyPacket`, now a record
+        - The constructor now takes in a `long` salt and the `PublicKey` instead of byte arrays for the public key and challenge
+    - `ClientboundLoginCompressionPacket` -> `ClientboundSetupCompressionPacket`, now a record
+    - `ClientboundLoginFinishedPacket` now implements `ConnectionOptionsPacket`
+        - The constructor now takes in the connection option `byte` flags
+    - `ClientLoginPacketListener`
+        - `handleHello` -> `handleKey`
+        - `handleEnableOptions` - Handles the `ClientboundApplyOptionsPacket`.
+    - `ConnectionOptionsPacket` - A packet that sends and handles the connection option flags.
+    - `ServerboundKeyPacket` is now a record, taking in the `PublicKey` and the byte array signature
+        - `getSecretKey` is removed
+        - `isChallengeValid` is removed
+    - `ServerboundOptionsAppliedPacket` - A serverbound packet that notifies the server that the client applied the connection options.
+    - `ServerLoginPacketListener#handleOptionsEnabled` - Handles the `ServerboundOptionsAppliedPacket`.
+- `net.minecraft.network.protocol.status`
+    - `ServerStatus` now takes in an optional `String` for the contact details of the server
+    - `ServerStatusPacketListener` now extends `ServerboundPacketListener`
+- `net.minecraft.resources`
+    - `RegistryDataLoader`
+        - `allLoadableRegistries` - Returns the registry keys for all datapack registries.
+        - `allKnownRegistries` - Returns the registry keys for all vanilla registries present on both the client and server.
+    - `RegistryLoadTask#load` now takes in a `HolderGetter$Provider` instead of a `RegistryOps$RegistryInfoLookup`
+    - `RegistryOps`
+        - `create`, `injectRegistryContext` now take in a `HolderGetter$Provider` instead of a `RegistryOps$RegistryInfoLookup` or `HolderLookup$Provider`
+        - `retrieveRegistryContext` - Applies the getter for some record field, resulting in an error if the ops is not a `RegistryOps`.
+        - `retrieveGetterProvider` - Create a record field for the `HolderGetter$Provider`
+        - `$RegistryInfoLookup` is removed
+    - `ResourceKey`
+        - `REGISTRY_CODEC` - The codec for a registry key.
+        - `createRegistryKey` now has an overload that takes in two `Identifier`s
+- `net.minecraft.server`
+    - `ConsoleInput` class is removed
+    - `MinecraftServer` now takes in the minimum amount of time to pass before rekeying the session
+        - `DEFAULT_MIN_REKEY_TIME_MS` - The default minimum amount of time to pass before rekeying the session.
+        - `SERVER_COMMAND_SENDER_NAME` - The name of the `MinecraftServer` command sender.
+        - `enableLegacyStatus` - When `false`, disables pre-1.7 server status and ping protocol handles.
+        - `statusContactDetails` - The contact details for the server.
+        - `getKeyPair`, `initializeKeyPair` replaced by `connectionPeerFactory`, not one-to-one
+        - `createCommandSourceStack` is now nullable, and can optionally take in a `ServerLevel`
+    - `ServerFunctionLibrary` now takes in a `HolderLookup$Provider`, `FeatureFlagSet`, and the `ParseBox` instead of the `CommandDispatcher`
+        - `getTag` now returns an `Optional`-wrapped list of `CommandFunction`s instead of the raw list
+    - `ServerFunctionManager`
+        - `getDispatcher` is removed
+        - `execute` is now `static`
+        - `getTag` now returns an `Optional`-wrapped list of `CommandFunction`s instead of the raw list
+    - `ServerInfo#acceptsConnection` - Whether the server can accept the connection from the client.
+    - `ServerTickRateManager#stopSprinting` now takes in the `CommandSourceStack`
+- `net.minecraft.server.commands.EnvironmentAttributeCommand` - A command that gets the current value of an environment attribute at the context or specified position.
+- `net.minecraft.server.commands.item.ItemAccessor#setItems`, `getSlots` now wrap the `SlotSource` in a `ValidationWrapper`
+- `net.minecraft.server.dedicated`
+    - `DedicatedServer#handleConsoleInput` no longer takes in the `CommandSourceStack`
+    - `DedicatedServerProperties`
+        - `statusContactDetails` - The contact details for the server.
+        - `enableLegacyStatus` - When `false`, disables pre-1.7 server status and ping protocol handles.
+        - `allowedConnectionIds` - A list of identifiers that must match for the server to accept the connection from the client.
+        - `acceptsConnectionId` - Whether the given id matches one of the accepted identifiers.
+        - `keyRotationPeriodSeconds` - How much time to pass before rotating the keys of the session.
+    - `Settings`
+        - `reload` now takes in a `HolderGetter$Provider` instead of a `RegistryAccess`
+        - `$Update#update` now takes in a `HolderGetter$Provider` instead of a `RegistryAccess`
+- `net.minecraft.server.dialog`
+    - `DialogAction#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
+    - `DialogTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.server.dialog.action.ActionTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.server.dialog.body.DialogBodyTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.server.dialog.input.InputControlTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.server.jsonrpc`
+    - `HandshakeTimeoutHandler` - An inbound channel adapter that enforces a timeout for the communication handshake.
+    - `IncomingRpcMethod$IncomingRpcMethodBuilder#register` now takes in a `WritableRegistry` instead of a `Registry`
+    - `IncomingRpcMethods#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing`
+- `net.minecraft.server.level`
+    - `ChunkMap#sendEntityChanges`, `$TrackedEntity#sendChanges` - Sends the changes of the tracked entities in the chunk.
+    - `ChunkTrackingView#containsChunkAround` - Whether it's tracking one chunk in the radius around the provided chunk XZ.
+    - `ParticleStatus#STREAM_CODEC` is now an `EnumStreamCodec`
+    - `ServerLevel` no longer takes in the `long` biome zoom seed and `boolean` debug flag
+        - `uncachedBiomeResolver` is removed
+        - `getEntityManager` - The section entity manager.
+    - `ServerPlayer#fallDamageResettingHack` - A workaround for reseting the player's fall distance for a client controlled entity.
+- `net.minecraft.server.network`
+    - `ClientDebugInfo` - A holder for the debug information sent from the client.
+    - `CommonListenerCookie` now takes in the `ClientDebugInfo`
+    - `LegacyQueryHandler` now takes in the `Connection`
+    - `ServerCommonPacketListenerImpl`
+        - `SHOULD_AUTHENTICATE` - Whether the server should authenticate the login packet.
+        - `debugInfo` - The debug information sent from the client.
+        - `disconnectForShutdown` - Disconnects the the client during server shutdown.
+- `net.minecraft.server.packs`
+    - `DownloadCacheCleaner` -> `net.minecraft.client.resources.server.DownloadCacheCleaner`
+    - `DownloadQueue` -> `net.minecraft.client.resources.server.DownloadQueue`
+- `net.minecraft.server.packs.repository.PackDetector#detectPackResources` no longer takes in a list of `ForbiddenSymlinkInfo`, instead potentially throwing a `ContentValidationException`
+- `net.minecraft.server.permissions`
+    - `PermissionCheckTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `PermissionProviderCheck`
+        - `ALWAYS_PASS` - A check that always succeeds.
+        - `test` now takes in a `PermissionSetSupplier` instead of the generic
+        - `cast` - Casts the check supplier to a new generic.
+    - `PermissionTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.server.players.PlayerList#removeAll` replaced by `removeAllForShutdown`
+- `net.minecraft.sounds.SoundEvents`
+    - Fields used for common block sounds are now `BlockSoundCollection`s
+    - `Holder$Reference` constants are now `Holder`s
+    - `CAT_*_BABY` merged into `BABY_CAT_SOUND_SET`
+    - `CHICKEN_*_BABY` merged into `BABY_CHICKEN_SOUND_SET`
+    - `PIG_*_BABY` merged into `BABY_PIG_SOUND_SET`
+    - `WOLF_*_BABY` merged into `BABY_WOLF_SOUND_SET`
+    - `ARMOR_UNEQUIP_WOLF`, `HARNESS_UNEQUIP` are now `Holder`-wrapped
+    - `BLAZE_SHOOT`, `DISPENSER_LAUNCH`, `FIREWORK_ROCKET_SHOOT`, `WIND_CHARGE_THROW` are now `Holder`-wrapped
+    - `BUBBLE_POP` -> `HUD_BUBBLE_POP`
+    - `HONEYCOMB_WAX_ON` is now `Holder`-wrapped
+    - `BOOK_PAGE_TURN` is now `Holder`-wrapped
+    - `UI_LOOM_SELECT_PATTERN`, `UI_STONECUTTER_SELECT_RECIPE`, `UI_TOAST_CHALLENGE_COMPLETE`, `UI_TOAST_IN`, `UI_TOAST_OUT` are now `Holder`-wrapped
+- `net.minecraft.util`
+    - `CommonColors#TEXTURE_TINT_COLORS` - The texture tint colors.
+    - `CubicSpline$Multipoint#mapCoordinates` now returns a `$Multipoint`
+    - `Crypt` -> `SigningCryptoUtils`, not one-to-one
+        - `generateSecretKey` is removed
+        - `generateKeyPair` replaed by `SessionKeyExchange#createKeyPair`, not one-to-one
+        - `digestData` is removed
+        - `decryptByteToSecretKey` is removed
+        - `encryptUsingKey`, `decryptUsingKey` are removed
+        - `getCipher` -> `StreamCryptoUtils#getCipher`
+        - `$SaltSignaturePair` is removed
+    - `CryptException` -> `.crypto.CryptException`
+    - `DevUtil` - A utility for developing the game in a non-production environment.
+    - `ExtraCodecs`
+        - `singleKeyDispatch` - A dispatch codec that uses the key codec as the key to the value codec.
+        - `inRange` - Validates that the comparable element is within the provided range.
+    - `GsonHelper#convertToItem`, `getAsItem` are removed
+    - `Mth#clamp` are removed, use `Math#clamp` instead
+    - `PlaceholderLookupProvider#createSerializationContext` -> `HolderGetter$Provider#createSerializationContext`
+    - `ProblemReporter`
+        - `reportWarning` - Reports a warning during validation.
+        - `reportError` - Reports an error during validation.
+        - `$Collector` can now optionally take in a `boolean` for whether to collect only errors
+            - `isEmpty` -> `hasAnyProblems`
+            - `hasFatalProblems` -> `hasErrors`
+        - `$Error` - A problem that is considered fatal to prevent the validation from succeeding.
+        - `$Problem`
+            - `ERROR_FIRST` - A comparator to list the errors before any other problems.
+            - `isFatal` -> `isError`
+            - `descriptionWithLevel` - Returns the description with a warning / error prefix.
+        - `$Warning` - A problem that indicates an issue, but not one that would prevent the validation from succeeding.
+    - `RegistryContextSwapper#swapTo` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+    - `StaticCache2d#get` now has an overload that takes in the `ChunkPos`
+    - `TriBool` - A utility for handling a `Boolean` state (`true`, `false`, `null`).
+    - `Util`
+        - `writeAndReadTypedOrThrow`, `readTypedOrThrow` are removed
+        - `isAarch64` -> `PlatformUtil#IS_AARCH64`
+        - `isAppleSiliconMac` -> `PlatformUtil#isAppleSiliconMac`
+        - `logAndPauseIfInIde` -> `DevUtil#logAndPauseIfInIde`
+        - `pauseInIde` -> `DevUtil#pauseInIde`
+        - `setPause` -> `DevUtil#setPause`
+- `net.minecraft.util.crypto`
+    - `PublicPeerInfo` - A record holding the `PublicKey` and name of the peer.
+    - `SessionCommonInfo` - A record holding the common information of the game session.
+    - `SessionKeyExchange` - Handles exchanging and rotating the keys of the session.
+    - `SessionKeys` - A record containing the information for the session keys.
+    - `StreamCryptoUtils` - A utility for streaming the cryptographic values.
+- `net.minecraft.util.datafix.fixes.AddFieldFix` is removed, specific usage replaced by `LocatorBarIconStyleFix`
+- `net.minecraft.util.debug`
+    - `DebugPathInfo` now takes in an `int` for how many ticks remain until the next stuck detection check
+    - `DebugSubscriptions#bootstrap` is removed
+- `net.minecraft.util.filefix.fixes.LegacyStructureFileFix$LegacyStructureData#index` is now a map of strings to `LongSet`s instead of `LongList`s
+- `net.minecraft.util.monomorphizer`
+    - `GeneratedDelegate` - An abstract class the monomorphized, generated class extends.
+    - `MonomorphicDelegateTemplate` - A representation of the transformed, monomorphized class bytes.
+    - `MonomorphizableDelegate` - An abstract class that marks the implementation as able to be monomorphized.
+- `net.minecraft.util.parsing.packrat`
+    - `Dictionary#putStateful` - Puts a rule action that has some context.
+    - `ErrorCollector` no longer has a generic
+        - `NOP` - Collects no errors.
+        - `store` now has an overload that can take in a `Suggestion`
+        - `$LongestOnly` no longer has a generic
+        - `$Nop` replaced by `NOP`
+    - `ErrorEntry` no longer has a generic
+    - `Rule`
+        - `fromTerm` is removed
+        - `$SimpleRuleActionWithContext` - A rule action that contains some context to generate the rule result.
+    - `SuggestionSupplier` replaced by `Suggestion`, not one-to-one
+        - `possibleValues` replaced by `SuggestionContext$Provider#getSuggestions`, not one-to-one
+        - `empty` -> `EMPTY`
+        - `asCommandSuggestions` - Transforms the suggestion into its command system equivalent.
+        - `$Composite` - A composite of two suggestions.
+        - `$Identifiers` - Suggests a set of identifiers.
+        - `$Literals` - Suggests a set of strings.
+        - `$RegistryElements` - Suggests a set of registry entries that match the predicate.
+        - `$RegistryTags` - Suggests a set of registry tags.
+- `net.minecraft.util.parsing.packrat.commands`
+    - `CommandArgumentParser` now takes in a generic for the `CommandParserState`
+        - `parseForCommands` now takes in the state generic instead of a `StringReader`
+        - `parseForSuggestions` now takes in a `CommandContext` and `CommandParserState$Factory`, potentially throwing a `CommandSyntaxException`
+        - `withCodec` is now `static`
+        - `$RegistryAwareState` - A parser state that is aware of the vanilla registry set.
+    - `CommandParserState` - Holds the current state of the command being parsed.
+    - `Grammar` now takes in a generic for the `CommandParseState`, replacing direct `StringReader` usage
+    - `GreedyPatternParseRule` now takes in a generic for the `CommandParseState`, replacing direct `StringReader` usage
+    - `GreedyPredicateParseRule` now takes in a generic for the `CommandParseState`, replacing direct `StringReader` usage
+    - `IdentifierParseRule#instance` - Gets the current instance with a generic `CommandParseState`
+    - `NumberRunParseRule` now takes in a generic for the `CommandParseState`, replacing direct `StringReader` usage
+    - `ParserBasedArgument` now takes in a generic for the `CommandParseState`, replacing direct `StringReader` usage
+        - The constructor now takes in the `CommandParserState$Factory`
+    - `ResourceLookupRule` now takes in a generic for the `CommandParseState`, replacing direct `StringReader` usage
+        - The class no longer implements `ResourceSuggestion`
+        - The constructor no longer takes in the context
+        - `context` is removed
+        - `suggestion` - Gets the suggestion for the matching resources.
+    - `ResourceSuggestion` interface is removed
+    - `StringReaderParserState` now takes in a generic for the `CommandParseState`, replacing direct `StringReader` usage
+    - `StringReaderTerms` static methods now take in a generic for the `CommandParseState`, replacing direct `StringReader` usage
+        - `$TerminalCharacters` now takes in a generic for the `CommandParseState`, replacing direct `StringReader` usage
+        - `$TerminalWord` now takes in a generic for the `CommandParseState`, replacing direct `StringReader` usage
+    - `TagParseRule` now takes in a generic for the `CommandParseState`, replacing direct `StringReader` usage
+    - `UnquotedStringParseRule` now takes in a generic for the `CommandParseState`, replacing direct `StringReader` usage
+- `net.minecraft.util.valueproviders`
+    - `FloatProviders#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `IntProvider#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.util.worldupdate.WorldUpgrader` now takes in a `HolderLookup$Provider` instead of a `RegistryAccess`
+    - `getDataFixContextTag` now takes in a `HolderGetter` instead of a `Registry`
+- `net.minecraft.world.DifficultyInstance` is no longer annotated with `@Immutable`
+- `net.minecraft.world.attribute`
+    - `AttributeTypes#bootstrap` is removed
+    - `EnvironmentAttribute#isFullResolutionBiomes`, `$Builder#fullResolutionBiomes` are removed
+    - `EnvironmentAttributeDebugFormat` - A helper for formatting an environment attribute and its value when viewed through a debug system.
+    - `EnvironmentAttributeDebugger` - A helper for handling the environment attributes attributed to each layer.
+    - `EnvironmentAttributeLayerValues` - A record holding the environment attribute and its modifications to compute the final result.
+    - `EnvironmentAttributes#bootstrap` is removed
+    - `EnvironmentAttributeSystem$ValueSampler#getValuePerLayer` - Gets the attribute value and its modifications to compute the final result.
+    - `GaussianSampler`
+        - `sample` no longer takes in the `$Sampler`
+        - `$Accumulator` no longer uses a generic
+            - `accumulate` now takes in `int`s for the sample XYZ instead of a generic value
+        - `$Sampler` is removed
+    - `SpatialAttributeInterpolator#sampleBiomes` - Accumulates the values to interpolate between using the resolved biome at the given position.
+- `net.minecraft.world.damagesource`
+    - `DamageSources` now takes in a `HolderGetter$Provider` instead of a `RegistryAccess`
+    - `FallLocation` -> `FellFromLocation`
+        - `blockToFallLocation` replaced by `BlockState#getFellFromLocation`
+- `net.minecraft.world.effect`
+    - `FreezingMobEffect` - A mob effect that freezes an entity for one tick.
+    - `MobEffectIds` - The identifiers of the vanilla mob effects.
+    - `MobEffects#bootstrap` is removed
+- `net.minecraft.world.entity`
+    - `AgeableMob`
+        - `canBeABaby` is now `public` from `protected`
+        - `setAgeLocked` is now `public` from `protected`
+    - `Entity`
+        - `WATER_FLOW_SCALE` -> `WaterFluid#FLOW_SCALE`, now `public` from `private`
+        - `fluidInteraction` is now `protected` from `private`
+        - `wasTouchingWater` replaced by `EntityFluidInteraction$Tracker#wasInFluid`, now `private` from `public`
+        - `addDeltaMovement` now has an overload that takes in `double`s for the XYZ velocities
+        - `freezeForTicks` - Freezes an entity for the provided number of ticks.
+        - `playSound` now has an overload that takes in a `Holder`-wrapped sound
+        - `onEnterFluid` - What to do when the entity first enters the fluid.
+        - `lerpPositionAndRotationStep` is removed
+        - `wasEyeInWater` replaced by `isEyeInFluid`
+        - `onInsideBlock` now takes in a `BooleanSupplier` for if the center of the entity is inside the block
+        - `doCheckFallDamage` -> `updateFallDistanceAndCheckFallDamageForClientControlledEntity`, now taking in a `Vec3` instead of `double`s for the movement vectors
+        - `checkFallDamage` no longer takes in the `double` for the Y movement vector
+        - `isInSwimmableLiquid` - Whether the entity is in a swimmable liquid.
+        - `setSynchronizedRandomSeed` - Sets the seed for the random source based on the UUID and game time.
+        - `updateFallDistanceAndCheckFallDamage` is now `protected final` from `private`
+        - `lerpHeadTo` no longer takes in the `int` steps to interpolate between
+        - `isPushedByExplosions` - Whether this entity is pushed by an explosion.
+        - `getControllingPassengerOrSelf` - Gets the most controlling passenger, or the current entity if not riding on another.
+        - `is(Entity)` is removed
+        - `isPartOfSameEntityGraph` - Whether the two entities are part of the same stack.
+        - `getGraphRoot` - Returns the entity at the bottom of the stack.
+        - `applyEffectsFromBlocks(List<Entity.Movement>)` -> `applyEffectsFromBlocks(List<Entity.Movement>, boolean)`, now `protected` from `private`
+        - `$Movement` is now `protected` from `private`
+    - `EntityFluidInteraction` no longer takes in any arguments
+        - `applyCurrentTo` now only takes in the `Entity` to apply to
+        - `forEnteredFluids` - Applies the consumer to all fluids the entity has entered.
+        - `getFluidsToJumpIn` - Returns the fluids that can be jumped in given the provided threshold.
+        - `getDrag` - Computes the fluid drag on the entity.
+        - `isInFluid` now has an overload that can either take in nothing or a fluid `ResourceKey`
+        - `isEyeInFluid` now has an overload that can take in a fluid `ResourceKey`
+        - `getFallDistanceMultiplier` - How much to multiply the entity's fall distance by.
+        - `visitedFluidDuringMovement` - Sets that the entity touched the given fluid while moving.
+        - `getFluidPos` - Gets the position of the largest XYZ coordinate of the tag of fluids the entity is in, or `null` if not present.
+        - `$CurrentAccumulator#applyTo` replaced by `getImpulse`, returning the `Vec3` to apply to the entity's velocity
+        - `$Tracker#getOrCreateCurrentAccumulator`, `getCurrentAccumulator` - Handles getting the current accumulator for the fluid.
+    - `EquipmentSlot#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
+    - `EquipmentSlotGroup#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
+    - `ItemBasedSteering#save`, `load` - Writes / reads the data to the output / input.
+    - `ItemSteerable` now extends `Saddleable`
+    - `LivingEntity`
+        - `WATER_DRAG`, `LAVA_DRAG`, `FLYING_LAVA_DRAG`, `FLYING_WATER_DRAG` are removed
+            - Can be obtained via `Fluid#getDrag`
+        - `jumpOutOfFluid` is now `protected` from `private`
+        - `removeFrost`, `tryAddFrost` are removed
+        - `getEquipSound` is now `final`, no longer taking in the `ItemStack`, returning an `Optional`-wrapped sound event holder
+        - `setLastDamageSource` - Sets the last damage source taken.
+        - `canBeAffected` is now `final`
+        - `getConsumeSoundOverride` - Returns the consume sound to play, or an empty `Optional` to default to the stack consume sound.
+        - `jumpInLiquid` now takes in a list of `Holder<Fluid>` instead of a `TagKey`
+        - `travelFlying` now takes in a `float` for the fluid speed instead of separate `float`s for the water and lava speed
+        - `isInShallowFluid` is removed
+        - `isInFluidDeeperThan` -> `isFluidDeepEnoughToSwim`, no longer taking in the `double` depth
+        - `healNaturally` - Sets the health of the entity if it can heal naturally.
+        - `canHealNaturally` - If the entity can heal naturally (is alive but not at max health).
+        - `isWearingFreezeImmuneWearables` - If the entity is wearing an item in an armor slot that is immune to freezing (in `minecraft:freeze_immune_wearables` tag).
+        - `applyItemBlocking` now returns an optional `float` instead of the raw value
+        - `makeSound` now has an overload that takes in a nullable `Holder`-wrapped `SoundEvent`
+    - `Mob`
+        - `overrideLookControl`, `isLookControlActive` - Handles whether to tick the `LookControl`.
+        - `disableLookControlThisTick` - Disables the look control.
+    - `MobCategory#getDebugAbbreviation` replaced by `getDebugName`
+    - `Pose#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
+    - `PositionPath`
+        - `stepped`, `$Stepped` now takes in a `boolean` for whether the position steps should reset the previous step interpolation data
+        - `$Type`
+            - `BY_ID` is removed, replaced by `EnumStreamCodec#byId`
+            - `getId` - The identifier of the type.
+    - `Saddleable` - An interface that marks an entity can have a saddle put on it.
+    - `SteppedInterpolationHandler`
+        - `create` now has an overload that specifies the `int` interpolation steps
+        - `$Step` now takes in an `int` weight instead of a tick offset
+    - `SulfurCubeArchetype` now takes in a list of conditional `EnchantmentLocationBasedEffect`s to apply to the blocks at the sulfur cube's position
+        - `DEFAULT_KNOCKBACK_MODIFIERS`, `DEFAULT_SOUND_SETTINGS` are now `final`
+        - `$SoundSettings#hitSound`, `pushSound` are now `Optional`-wrapped
+- `net.minecraft.world.entity.ai.attributes`
+    - `AttributeModifier$Operation#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
+    - `Attributes#bootstrap` is removed
+- `net.minecraft.world.entity.ai.behavior.TransportItemsBetweenContainers$TransportItemTarget` no longer takes in the `Container`
+    - `getBlockEntityContainer` - Returns the container for the target.
+- `net.minecraft.world.entity.ai.control`
+    - `LookControl` -> `StandardLookControl`
+        - New `LookControl` is now an interface `StandardLookControl` implements
+            - `getWantedX`, `getWantedY`, `getWantedZ` -> `getWantedPosition`
+            - `getXRotD`, `getYRotD` -> `StandardLookControl#getXRotD`, `getYRotD`
+    - `SmoothSwimmingLookControl` now extends `StandardLookControl`
+- `net.minecraft.world.entity.ai.goal`
+    - `MeleeAttackGoal` now has an overload that specifies the `int` attack interval in ticks
+    - `RangedAttackGoal` now takes in `IntSupplier`s instead of `int`s for the minimum and maximum attack interval
+        - The overload for a single attack interval can take either an `int` or a `IntSupplier`
+        - `stopWhenInRange` - When true, stops navigation if the target is in range.
+    - `ZombieAttackGoal` now has an overload that specifies the `int` attack interval in ticks
+- `net.minecraft.world.entity.ai.navigation.PathNavigation#getStuckCount` - How many ticks remain until the next stuck detection check.
+- `net.minecraft.world.entity.ai.village.poi`
+    - `PoiManager` now takes in the `ServerLevel` instead of the `ChunkIOErrorReporter` and `LevelHeightAccessor`, and the `HolderGetter$Provider` instead of the `RegistryAccess`
+        - `onSectionLoad` now takes in the `PoiSection`
+    - `PoiTypeIds` - The identifiers of the vanilla `PoiType`s.
+    - `PoiType`
+        - `ResourceKey`s moved to `PoiTypeIds`
+        - All vanilla `PoiType`s are now `Holder`-wrapped constants
+    - `PoiTypes#bootstrap` is removed
+- `net.minecraft.world.entity.animal.AgeableSoundVariant` - An interface that marks some entity sound variant implementation to have different sounds depending on whether the animal is a baby or adult.
+- `net.minecraft.world.entity.animal.axolotl.Axolotl$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
+- `net.minecraft.world.entity.animal.camel.Camel#getSaddleSound` replaced by `Saddleable#getSaddleEquipSound`
+- `net.minecraft.world.entity.animal.chicken.ChickenSoundVariant` now implements `AgeableSoundVariant`
+    - `NETWORK_CODEC` is removed
+    - `$ChickenSoundSet` sound fields are now `Optional`-wrapped
+- `net.minecraft.world.entity.animal.cow`
+    - `CowSoundVariant`
+        - `NETWORK_CODEC` is removed
+        - Sound fields are now `Optional`-wrapped
+    - `MushroomCow$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
+- `net.minecraft.world.entity.animal.equine`
+    - `AbstractHorse` now implements `Saddleable`
+        - `sprintCounter` is removed
+        - `playGallopSound` now takes in a `BloudSoundSet` instead of a `SoundType`
+    - `AbstractChestedHorse`
+        - `playChestEquipsSound` is now `public final` from `protected`
+        - `getChestEquipSound` - Gets the sound to play when a chest is equipped.
+    - `Llama$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
+    - `Variant#STREAM_CODEC` is now an `EnumStreamCodec`
+- `net.minecraft.world.entity.animal.feline.CatSoundVariant` now implements `AgeableSoundVariant`
+    - `NETWORK_CODEC` is removed
+    - `$CatSoundSet` sound fields are now `Optional`-wrapped
+- `net.minecraft.world.entity.animal.fish`
+    - `Salmon$Variant`
+        - `STREAM_CODEC` is now an `EnumStreamCodec`
+        - `byId` - Gets the salmon variant by its id.
+    - `TropicalFish$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
+- `net.minecraft.world.entity.animal.fox.Fox`
+    - `$FoxLookControl` now extends `StandardLookControl`
+    - `$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
+- `net.minecraft.world.entity.animal.golem.CopperGolem#isWaxed`, `setWaxed` - Sets the waxed state of the golem.
+- `net.minecraft.world.entity.animal.nautilus.AbstractNautilus` now implements `Saddleable`
+    - `getRidingSound` - The sound to play when riding a nautilus.
+- `net.minecraft.world.entity.animal.parrot.Parrot$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
+- `net.minecraft.world.entity.animal.pig.PigSoundVariant` now implements `AgeableSoundVariant`
+    - `NETWORK_CODEC` is removed
+    - `$PigSoundSet` sound fields are now `Optional`-wrapped
+- `net.minecraft.world.entity.animal.rabbit.Rabbit$Variant#STREAM_CODEC` is now an `EnumStreamCodec`
+- `net.minecraft.world.entity.animal.wolf.WolfSoundVariant` now implements `AgeableSoundVariant`
+    - `NETWORK_CODEC` is removed
+    - `$WolfSoundSet` sound fields are now `Optional`-wrapped
+- `net.minecraft.world.entity.decoration`
+    - `ArmorStand#kill(ServerLevel, Entity)` -> `kill(ServerLevel, DamageSource)`
+    - `BlockAttachedEntity`
+        - `lastDamageSource`, `getLastDamageSource` - The last source to damage this entity.
+        - `kill(ServerLevel, Entity)` -> `kill(ServerLevel, DamageSource)`
+        - `onKilled` is removed
+    - `HangingEntity`
+        - `canBePlaced` - Whether the entity can be placed at the given location.
+        - `hasLevelCollision` replaced by `collidesWithBlocks`, not one-to-one
+- `net.minecraft.world.entity.monster.skeleton.Stray#checkStraySpawnRules` replaced by `Monster#checkColdVariantSpawnRules`
+- `net.minecraft.world.entity.monster.zombie`
+    - `Frostbite` - The frostbite entity.
+    - `RangedZombie` - A zombie that can perform a ranged attack.
+    - `Zombie`
+        - `DROWNING_AFFLICTION_TICKS` - How long it takes for a zombie to begin converting to a drowned.
+        - `DROWNING_CONVERSION_TICKS` - How long it takes for a zombie convert to a drowned.
+        - `FREEZING_CONVERSION_TICKS` - How long it takes for a zombie convert to a frostbite.
+        - `convertsWhenFreezing` - Whether the entity can convert to a frostbite while freezing.
+        - `convertsToWhenFreezing` - The entity the zombie converts to after freezing (i.e., frostbite).
+        - `getFreezingConversionSound` - The level event to run on freeze conversion.
+        - `isFreezingConverting` - If the zombie is currently converting to another entity due to freezing.
+- `net.minecraft.world.entity.npc.villager`
+    - `VillagerProfession#register`, `bootstrap` now take in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `VillagerType#register`, `bootstrap` now take in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader` no longer implements `Consumable$OverrideConsumeSound`
+- `net.minecraft.world.entity.player`
+    - `ChatVisibility#STREAM_CODEC` is now an `EnumStreamCodec`
+    - `Player`
+        - `INTERPOLATION_TICKS` - The number of ticks to interpolate between player updates.
+        - `debugInfo` now takes in a `boolean` for whether to include the level name
+        - `debugInfoBuilder` - Creates a string helper containing the debug information.
+        - `isHurt` -> `LivingEntity#canHealNaturally`
+        - `cancelUsingItem` - When the player has cancelled using the item (i.e., pause the game while using the item).
+- `net.minecraft.world.entity.projectile.Projectile`
+    - `getTrajectoryCorrectionFactor` - How much to offset the target Y of the shot projectile to correct the trajectory for a distant target.
+    - `canBreakBlockInAdventureMode` replaced by `ownerCanBreakBlock`, not one-to-one
+    - `addBubbleParticles` - Spawns bubble particles based on the projectile's movement.
+- `net.minecraft.world.entity.projectile.hurtingprojectile.AbstractHurtingProjectile#killFromHeight` - Kills the projectile if it is too far above the dimension max height.
+- `net.minecraft.world.entity.projectile.throwableitemprojectile`
+    - `IceBall` - The ice ball entity.
+    - `Snowball` now extends `ThrowableBallProjectile`
+    - `ThrowableBallProjectile` - An throwable ball-like item projectile entity.
+- `net.minecraft.world.entity.variant.SpawnConiditions#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.entity.vehicle.ContainerEntity`
+    - `chestVehicleDestroyed` no longer takes in the `Entity`
+        - Associated behavior moved to `chestVehicleRemoved`
+    - `chestVehicleRemoved` - What happens when a vehicle holding a chest is removed from the level.
+- `net.minecraft.world.entity.vehicle.minecart.AbstractMinecart#createMinecart` no longer specifies a `T` generic or the `EntityType`, instead returning the `AbstractMinecart`
+- `net.minecraft.world.inventory`
+    - `CrafterSlot#isDisabled` - Returns whether the slot cannot be interacted with.
+    - `ItemCombinerMenuSlotDefinition`
+        - `$Builder#WithSlot` can now take in the `Slot$Section`
+        - `SlotDefinition` now takes in the `Slot$Section`
+    - `JukeboxMenu` - A chest menu for showing the music discs being played.
+    - `MerchantMenu#registerUpdateListener` - Set the runnable to execute when the trades are changed.
+    - `Slot` now takes in a `Slot$Section`
+        - `getNarrationName` - The slot name component used by the narration engine, or `null` if the slot should use the group name, or just by its contents.
+        - `getSection`, `$Section` - The group that the slot belongs to.
+    - `StonecutterMenu`
+        - `getNumberOfVisibleRecipes` is removed
+        - `getInputItem` - The input item to the stonecutter.
+- `net.minecraft.world.item`
+    - `ArmorStandItem#playSound` - Plays the armor stand placement sound.
+    - `BoatItem` no longer takes in the `EntityType`
+    - `BottleItem#playGlassBottleFillSound` - Plays the bottle fill sound.
+    - `BlockItem#getPlaceSound` now takes in a `BlockSoundSet` instead of a `BlockState`, returning a `Holder`-wrapped `SoundEvent`
+    - `CreativeModeTabs#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `DyeColor`
+        - `getTextureDiffuseColor` replaced by `CommonColors#TEXTURE_TINT_COLORS` and other references depending on the object
+        - `getMapColor` replaced by `MapColor#DYE_TO_DEFAULT_COLOR`
+        - `getTerracottaColor` replaced by `MapColor#DYE_TO_TERRACOTTA_COLOR`
+        - `getFireworkColor`, `byFireworkColor` replaced by `FireworkExplosion#DEFAULT_COLOR_TINTS`
+        - `getTextColor` replaced by `AbstractSignRenderer#BRIGHT_TEXT_COLORS` or `DARK_TEXT_COLORS`
+    - `FireChargeItem#playSound` is now `public` and static
+    - `FlintAndSteelItem#playSound` - Plays the flint and steel use sound.
+    - `IceBallItem` - The ice ball item.
+    - `Item$Properties`
+        - `itemIdOrThrow` is now deprecated
+        - `effectiveDescriptionId`, `effectiveModel` are removed
+        - `spawnEgg` -> `spawns`
+        - `dispensed` - Sets the `ResourceKey` belonging to the behaviors to apply to the item when dispensing from a dispenser.
+    - `ItemStack#transformAfterSuccessfulInteraction` - Returns the sucessful interaction after transforming the `ItemStack` to its appropriate state.
+    - `JukeboxSongPlayer` now takes in a `BooleanSupplier` for whether the spawned particles should be placed one block higher than normal.
+    - `MinecartItem` no longer takes in the `EntityType`
+    - `PlaceOnWaterBlockItem` -> `PlaceOnFluidBlockItem`
+    - `ProjectileItem#createDispenseConfig`, `$DispenseConfig` replaced by `ShootProjectileDispenseBehavior`, `$Builder`
+    - `ShearsItem#createToolProperties` now takes in the `HolderGetter$Provider`
+    - `SpawnEggItem#getType` -> `TypedEntityData#getType`
+    - `SolidBucketItem` now takes in a `Holder`-wrapped `SoundEvent` instead of the raw value
+- `net.minecraft.world.item.alchemy.Potions#bootstrap` is removed
+- `net.minecraft.world.item.component`
+    - `BlocksAttacks` now returns an `Optional`-wrapped `float` instead of the raw value
+    - `BlockTransformers#HONEYCOMB` - A transformer that waxes a block.
+    - `Consumable`
+        - `sound` is now `Optional`-wrapped
+        - `$Builder#noSound` - No sound should be played when consumed.
+        - `$OverrideConsumeSound` is removed
+            - `getConsumeSound` replaced by `LivingEntity#getConsumeSoundOverride`
+    - `Equippable`
+        - `equipSound`, `shearingSound` are now `Optional`-wrapped
+        - `$Builder`
+            - `noEquidSound` - No sound should be played on equip.            
+            - `noShearingSound` - No sound should be played on shearing.            
+    - `FireworkExplosion`
+        - `DEFAULT_COLOR_TINTS`, `defaultFireworkTint` - Handles the firework color collection for a dye.
+        - `$Shape#byId` is removed
+    - `MapPostProcessing#ID_MAP` is removed
+    - `TooltipDisplay` now takes in a `boolean` for whether the the tooltip message should be split after reaching the maximum width
+    - `WrittenBookContent#resolveForItem`, `resolve` now take in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+- `net.minecraft.world.item.context.UseOnContext`
+    - `nonPlayer` - Gets a context where the `Player` is `null`.
+    - `getClickedBlockState` - Gets the `BlockState` at the clicked position.
+    - `getClickedFluidState` - Gets the `FluidState` at the clicked position.
+- `net.minecraft.world.item.crafting`
+    - `Ingredient#of` now has overloads that can take in a `Holder<Item>`, or a varargs of `Holder<Item>`s
+    - `RecipeBookCategories#bootstrap` is removed
+    - `RecipeHolder#wrap` - Transforms a `Holder$Reference` into a `RecipeHolder`.
+    - `RecipeSerializers#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.item.crafting.display`
+    - `RecipeDisplays#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `SlotDisplays#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.item.enchantment`
+    - `EnchantmentEffectComponents`
+        - `validatedListCodec` is now `public` from `private`
+        - `bootstrap` is removed
+    - `EnchantmentHelper`
+        - `enchantItem` now takes in a `HolderLookup$Provider` instead of a `RegistryAccess`
+        - `enchantItemFromProvider` now takes in a `HolderGetter$Provider` instead of a `RegistryAccess`
+    - `LevelBasedValue#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.item.enchantment.effects`
+    - `EnchantmentEntityEffect#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `EnchantmentLocationBasedEffect#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `EnchantmentValueEffect#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `ExplodeEffect#smallParticle`, `largeParticle`, `sound` are now `Optional`-wrapped
+- `net.minecraft.world.item.enchantment.providers.EnchantmentProviderTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.item.equipment.Equippable#saddle`, `harness` now take in a `HolderGetter$Provider`
+- `net.minecraft.world.item.slot`
+    - `RangeSlotSource` now implements `LootContextUser`
+    - `SlotSelector` is no longer `sealed`
+        - `EMPTY_SLOTS`, `NON_EMPTY_SLOTS`are removed
+        - `filter`, `limit` are now default
+        - `selecting`, `tracking` are removed
+        - `$FilteringSelector` now takes in a `SlotSelector`
+        - `$LimitingSelector` - A selector that provides a max limit to the number of items that can be encountered.
+        - `$TrackingSelector` -> `TrackingSlotSelector`, now a `class` from `record`, no longer taking in any arguments
+            - `selectedCount` is now an `int` from a `MutableInt`
+    - `SlotSource` now extends `Validatable` instead of `LootContextUser`
+    - `SlotSources#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.level`
+    - `ClipContext$Block#FALLDAMAGE_RESETTING` replaced by `ServerPlayer#fallDamageResettingHack`
+    - `CollisionGetter`
+        - `noCollision` now has overloads that takes in the `double` XZ position instead of the nullable `Entity`
+        - `noBorderCollision` now has overloads that takes in the `double` XZ position instead of the nullable `Entity`
+    - `GameType#STREAM_CODEC` is now an `EnumStreamCodec`
+    - `Level` no longer takes in the `long` biome zoom seed and `boolean` debug flag
+        - `gatherChunkSourceStats` is removed
+        - `playLocalSound` now has overloads that take in a `Holder`-wrapped `SoundEvent`
+        - `explode` can now take in nullable `ParticleOptions` and `Holder`-wrapped `SoundEvent` for the explosion sound
+        - `isDebug` is removed
+        - `playSound` now has overloads that defaults the volume and pitch to `1`
+    - `LevelAccessor#playSound` now has an overload that takes in a `Holder`-wrapped `SoundEvent`, and an overload that defaults the volume and pitch to `1`
+    - `LevelReader`
+        - `getBiomeManager` is removed
+        - `getBiome(BlockPos)` is removed
+        - `getNoiseBiome` -> `getBiome`, not one-to-one
+        - `getUncachedNoiseBiome` -> `getUncachedBiome`, not one-to-one
+        - `anyHeightMatches` - Checks if any height within the heightmap within the XZ bounds is in the provided Y range.
+    - `NoiseColumn` -> `.levelgen.NoiseColumn`
+        - The class no longer implements `BlockColumn`
+        - The constructor now takes in a `int` y size instead of an array of `BlockState`s
+        - `SOLID` - Represents a non-air block.
+        - `AIR` - The air block.
+        - `minBlockY` - Returns the minimum Y.
+        - `sizeY` - Returns the height of the noise column.
+        - `blockY` - Returns the block Y given the offset.
+        - `scheduleFluidUpdateForIndex` - Whether a fluid update should be scheduled for the fluid at the Y position.
+        - `getCeilingBelowIndex` - Gets the Y position of the first solid before an air block below the given Y position.
+        - `topIndexY` - Returns the highest Y offset.
+        - `setBlock` split into `setSolid`, `setFluid`; not one-to-one
+        - `isSolid` - Whether the block at the Y position is solid.
+        - `isEmpty` - Whether the block at the Y position is air.
+        - `findTopSolidBlockY` - Gets the Y position of the highest solid block.
+        - `topBlockY` - Returns the highest Y position.
+        - `surfaceGradientX`, `surfaceGradientZ` - The calculated horizontal Y surface gradient.
+    - `ServerExplosion#getHitPlayers` is removed
+    - `StructureManager#getStructureAt`, `getStructureWithPieceAt` now return `null` instead of `StructureStart#INVALID_START`
+- `net.minecraft.world.level.biome`
+    - `Biome#validateRegistry` - Validates the configuration of every biome (i.e., generation settings).
+    - `BiomeManager` now implements `BiomeResolver`, `NoiseBiomeResolver`
+        - `CHUNK_CENTER_QUART` -> `HALF_QUART`
+        - The constructor now takes in the `NoiseBiomeResolver` instead of a `BiomeResolver`
+        - `withDifferentSource` is removed
+        - `getNoiseBiomeAtPosition`, `getNoiseBiomeAtPosition` are removed
+        - `getNoiseBiomeAtQuart` -> `NoiseBiomeResolver#getNoiseBiome`
+        - `prepareFiddleSeed`, `nextFiddleSeed` - Handles getting the seed fiddled using some random value.
+        - `getFiddle` is now `protected` from `private`
+    - `BiomeResolver` -> `NoiseBiomeResolver`
+        - `BiomeResolver` still exists, resolving the biome at some position which is non-specific to whether noise is involved
+            - `getBiome` - Gets the biome at the given position.
+            - `fillSection` - Fills the provided container with a 16x16x16 section offset by the given XYZ.
+    - `BiomeSource#addDebugInfo` now takes in a `BiConsumer` to add a `DebugFact` instead of a list of `String`s
+    - `BiomeSources#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `CachedChunkBiomeResolver` - A biome resolver that caches a given chunk.
+    - `NoiseBiomeChunk` - A noise chunk containing the paletted biome sections.
+- `net.minecraft.world.level.block`
+    - `AbstractCrystalClusterBlock` - An abstract block implementation of a crystal cluster.
+    - `AmethystClusterBlock` now extends `AbstractCrystalClusterBlock`
+    - `AmethystSoundUtils` - A utility for playing amethyst sounds.
+    - `BeaconBeamBlock#getColor` now returns an `int` instead of a `DyeColor`
+    - `Block`
+        - `BLOCK_STATE_REGISTRY_STREAM_CODEC` - The network codec for the block state registry.
+        - `getDrops(BlockState, ServerLevel, BlockPos, BlockEntity)` is removed
+    - `BrittleIceBlock` - The brittle ice block.
+    - `CalibratedSculkSensorBlock` now takes in an `IntProvider` for the XP range
+    - `ColorCollection` now implements `Group`
+    - `CrackingIceBlock` - The cracking ice block.
+    - `DispenserBlock`
+        - `DISPENSER_REGISTRY`, `registerBehavior`, `registerProjectileBehavior` are removed
+        - `dispenseFrom` is now `private` from `protected`
+        - `getDispenseMethod` -> `getDispenseMethods`, taking in a `ServerLevel` instead of a `Level`, returning a `List<DispenseBehavior>`
+        - `getBlockEntityType` - Returns the `BlockEntityType` associated with the block.
+    - `DropExperienceEntityBlock` - A block with a block entity that drops experience after breaking.
+    - `FallingParticlesLeavesBlock` now takes in an `Optional`-wrapped `AmbientLeavesBlockSoundPlayer` instead of the raw value
+    - `FrogspawnBlock#supportsFrogSpawn` - Whether the block at the position can support frog spawns.
+    - `FrostedIceBlock` now extends `CrackingIceBlock`
+        - `MAX_AGE`, `AGE` -> `CrackingIceBlock#MAX_AGE`, `AGE`
+        - `shouldEnvironmentIncreaseCracking` - If the environment should cause the block to crack faster.
+    - `Group` - An interface that represents a grouping of some elements (i.e., color, weathering state).
+    - `IceBlock#meltsInto` is no longer static
+    - `IceCrystalBlock` - The ice crystal block.
+    - `IcicleBlock` - The icicle block.
+    - `JukeboxBlock#PLAYLIST_MODE` - Whether the jukebox is reading the discs from a playlist.
+    - `LeavesBlock` now takes in an `Optional`-wrapped `AmbientLeavesBlockSoundPlayer` instead of the raw value
+        - `ambientLeavesBlockSoundPlayer` is now `Optional`-wrapped
+    - `LevelEvent`
+        - `SOUND_DISPENSER_PROJECTILE_LAUNCH`, `SOUND_FIREWORK_SHOOT`, `SOUND_WIND_CHARGE_SHOOT` are removed
+        - `playParticlesAndSoundDestroyBlock` - Handles creating the particles and playing sound events when a block is destroyed.
+    - `LiquidBlock#shouldBubbleColumnOccupy` is now `public` from `private`
+    - `LiquidBlockContainer#canPlaceLiquid` now takes in a `FluidState` instead of a `Fluid`
+    - `MushroomBlock`
+        - `canSpreadTo` - Whether the mushroom can spread to the given position.
+        - `canSpread` is now `public` and `static` from `private`
+        - `canSupportCenter` - Whether the block position can support the center of the mushroom.
+    - `NoteBlock#DEFAULT_INSTRUMENT` - The default instrument the noteblock should use.
+    - `PointedDripstoneBlock#WATER_TRANSFER_PROBABILITY_PER_RANDOM_TICK` -> `MINIMUM_TRANSFER_PROBABILITY_PER_RANDOM_TICK`, now `public` from `private`
+    - `RedStoneOreBlock` now extends `DropExperienceBlock`
+        - The constructor now takes in an `IntProvider` for the XP range
+    - `Rotation#BY_ID` is removed, replaced by `EnumStreamCodec#byId`
+    - `SculkCatalystBlock` now extends `DropExperienceEntityBlock`
+        - The constructor now takes in an `IntProvider` for the XP range
+    - `SculkSensorBlock` now extends `DropExperienceEntityBlock`
+        - The constructor now takes in an `IntProvider` for the XP range
+    - `SculkShriekerBlock` now extends `DropExperienceEntityBlock`
+        - The constructor now takes in an `IntProvider` for the XP range
+    - `SculkSpreader` can now take in a `boolean` for whether additional shriekers can be placed
+        - `createLevelSpreader` now has an overload that can take in a `boolean` for whether additional shriekers can be placed
+        - `canPlaceShriekers` - Can this spreader place shriekers.
+    - `SoundType` replaced by `BlockSoundSet`
+        - `EMPTY` -> `BlockSoundSet#EMPTY`
+        - All other constants are now `ResourceKey`s in `BlockSoundSets`
+    - `SpeleothemBlock`
+        - `spawnFallingStalactite`, `isStalagmite`, `isTip` are now `protected` from `private`
+        - `isStalagmiteStartPos` - If a stalagmite can spawn at the given position.
+        - `getNaturalGrowthDirections` - The directions the speleothem can grow.
+        - `shouldMergeTips` - Whether the tips of two speleothems can merge together.
+        - `spawnDripParticle`, `getDripParticle` - Handles the drip particle based on the surrounding environment.
+        - `fallOnDamage` - Damage to apply to an entity when colliding with the speleothem after falling.
+    - `UntintedParticleLeavesBlock` now takes in an `Optional`-wrapped `AmbientLeavesBlockSoundPlayer` instead of the raw value
+    - `WeatheringCopper$WeatherState`
+        - `BY_ID` is removed, replaced by `EnumStreamCodec#byId`
+        - `STREAM_CODEC` is now an `EnumStreamCodec`
+        - `getId` - The identifier of the weather state.
+    - `WeatheringCopperCollection` now implements `Group`
+- `net.minecraft.world.level.block.entity`
+    - `BlockEntity#saveWithFullMetadata`, `saveWithoutMetadata`, `saveCustomOnly`, `loadStatic`, `getUpdateTag` now take in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+    - `JukeboxBlockEntity`
+        - `PLAYLIST_POSITION`, `DATA_PLAYLIST_POS`, `NUM_DATA`, `NO_PLAYLIST_POS` - Constants for managing a jukebox playing from a playlist.
+        - `dataAccess` - The synced container data of the jukebox.
+        - `tick` split into `tickWithRecord`, `tickWithoutRecord`
+            - Original is `tickWithRecord`
+        - `tickWithoutRecord` - Ticks the jukebox under the assumption that it is running a playlist from a different block.
+        - `isInPlaylistMode` - If the jukebox is playing from a playlist.
+        - `findNextPlaylistPosition` - Finds the next inventory position to play the music disc of.
+        - `createMenu` - Creates the menu showing the jukebox playlist.
+    - `SculkShriekerBlockEntity#getLastDamagingEntity` - Gets the last entity to damage the source.
+    - `TestInstanceBlockEntity$Status#byIndex` is removed
+- `net.minecraft.world.level.block.grower.TreeGrower` no longer takes in the `String` name
+    - `CODEC` is removed
+- `net.minecraft.world.level.block.sounds`
+    - `AmbientIceBlockSoundsPlayer` - The ambient sounds to play around ice blocks.
+    - `AmbientIceCrystalBlockSoundsPlayer` - The ambient sounds to play around ice crystals.
+    - `AmbientLeavesBlockSoundPlayer`
+        - `ambientSound` is now `Optional`-wrapped
+        - `noAmbientSound` is removed
+    - `BlockSoundCollection` - A collection of sounds to play when commonly interacting with a block.
+    - `BlockSoundSet` - The sounds to play when commonly interacting with a block.
+    - `BlockSoundSets` - All vanilla block sounds.
+- `net.minecraft.world.level.block.state`
+    - `BlockBehaviour`
+        - `soundType` replaced by `blockSoundSet`, now an optional `ResourceKey`
+        - `spawnAfterBreak`, `$BlockStateBase#spawnAfterBreak` now takes in a nullable `Entity` for the breaker
+        - `getSoundType`, `$BlockStateBase#getSoundType` replaced by `getSounds`, now returning an optional `ResourceKey`
+        - `getFellFromLocation`, `$BlockStateBase#getFellFromLocation` - Gets the location that the entity fell from.
+        - `$BlockStateBase#getSoundsAsHolder`, `getSounds` - Handles getting the actual `BlockSoundSet` value.
+        - `$Properties`
+            - `mapColor(DyeColor)` is removed
+            - `sound` now takes in a `ResourceKey` instead of a `SoundType`
+            - `noSound` - No sound should be played by this block.
+    - `StateHolder`
+        - `getValueOrElse` can now return a `null` value
+        - `setValue`, `trySetValue` no longer have the `V` generic, instead using the `T` in its place
+- `net.minecraft.world.level.block.state.properties`
+    - `BlockSetType` no longer takes in the `String` name
+        - `soundType` replaced by `blockSoundSet`, now a `ResourceKey`
+        - `BlockSetType(name)` -> `DEFAULT_WOOD`, not one-to-one
+        - `values` is removed
+    - `BlockStateProperties`
+        - `FALLING` is removed
+        - `PLAYLIST_MODE` - If the jukebox is in playlist mode.
+        - `SOURCE` - Whether the fluid is a source block.
+    - `WoodType`
+        - `soundType` replaced by `blockSoundSet`, now a `ResourceKey`
+        - `CODEC` is removed
+        - `hangingSignSoundType` replaced by `hangingSignSoundSet`, now a `ResourceKey`
+        - `values` is removed
+- `net.minecraft.world.level.border.WorldBorder`
+    - `isInsideCloseToBorder` now has an overload that takes in the `double` XZ position instead of the `Entity`
+    - `getListeners` is now `private` from `protected`
+- `net.minecraft.world.level.chunk`
+    - `CarvingMask`
+        - `visit`, `$Visitor` are removed
+        - `applyFilter` - Applies the filter to the mask, clearing any indices that do not match.
+        - `getColumn` - Gets the column at the given XZ.
+        - `$Column` - A representation of a Y column at some XZ base.
+    - `ChunkAccess`
+        - `collectBiomesInPalette` now returns the set of `Holder<Biome>`s
+        - `fillBiomesFromNoise` -> `fillBiomes`
+        - `getHeightmap` - Returns the `Heightmap` for the given type.
+    - `ChunkGenerator`
+        - `createBiomes` -> `createNoiseBiomes`, now taking in the `ProtoChunk` and `PalettedContainerFactory` instead of the `StructureManager` and `ChunkAccess`
+            - `createBiomes` still exists, filling the biomes with a `CachedChunkBiomeResolver` through the provided `NoiseBiomeResolver`
+        - `decorateBiomeResolver` now takes in the `ProtoChunk` instead of the `ChunkAccess`
+        - `buildTerrain` no longer takes in the `BiomeManager`
+        - `getBaseHeight` is removed
+        - `createStructures` now takes in a `HolderGetter$Provider` instead of a `RegistryAccess`, returning a `CompletableFuture<ChunkAccess>`
+        - `addDebugScreenInfo` now takes in a `BiConsumer` to add `DebugFact`s instead of a list of `String`s
+    - `ChunkGenerators#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `ImposterProtoChunk` no longer takes in the `boolean` for allowing writes
+    - `LevelChunkSection`
+        - `getNoiseBiome` -> `getBiome`
+        - `fillBiomesFromNoise` -> `fillBiome`
+    - `PalettedContainer` can now take in the number of data bits `int`
+        - `fromInitializer` - Creates a container using the initializer with the provided strategy.
+        - `setUnchecked`, `fillUnchecked` - Writes data without acquiring a thread lock.
+        - `$Initializer` - A functional interface that returns a value for some XYZ position.
+    - `PalettedContainerFactory` now takes in the noise `Strategy<Holder<Biome>>` and `Codec<PalettedContainerRO<Holder<Biome>>>`
+        - `create` now has an overload that takes in a `Registry<Biome>`
+        - `createForNoiseBiomes` - Creates the `PalettedContainer` using the noise strategy.
+    - `PalettedContainerRO#recreate` now has an overload that takes in the initial value and the `int` number of data bits
+    - `ProtoChunk`
+        - `updateRetroGenStatus` - Returns the next status if the chunk has retrogen; otherwise the given status.
+        - `setBelowZeroRetrogen` -> `setRetroGen`
+        - `getBelowZeroRetrogen` -> `getRetroGen`
+        - `getNoiseBiomeChunk`, `setNoiseBiomeChunk`, `fillNoiseBiomesFromNoise` - Handles the associated `NoiseBiomeChunk`.
+    - `Strategy`
+        - `createForBiomes` -> `createForNoiseBiomes`
+            - `createForBiomes` still exists, now in a potential non-noise context, handling a bit count up to 8
+        - `countPerAxis` - Returns the number of potential values per axis.
+    - `ChunkStatus`
+        - `BIOMES` -> `NOISE_BIOMES`
+            - `BIOMES` still exists, which handles the upscaling
+        - `getNext` - Returns the next `ChunkStatus` after this one.
+    - `ChunkStatusTasks`
+        - `generateBiomes` -> `generateNoiseBiomes`
+        - `upscaleBiomes` - Upscales the generated noise biomes to cover the chunk.
+        - `dropNoiseBiomes` - Unsets the noise biome chunk on the `ProtoChunk`.
+- `net.minecraft.world.level.chunk.storage`
+    - `ChunkStructureScanner` - A record containing the information required to scan for structures at a given chunk position.
+    - `SectionStorage` now takes in a `HolderGetter$Provider` instead of a `RegistryAccess`
+        - `onSectionLoad` now takes in the storage object generic
+        - `prefetch` now takes in an `int` XZ instead of the `ChunkPos`, able to return a `null` value
+    - `SerializableChunkData` now takes in the `NoiseBiomeChunk`
+        - `STATUS_TAG` - The tag for the chunk status.
+        - `scanStructures`, `$StructureData` - Scans for structure data in the chunk.
+- `net.minecraft.world.level.entity.TransientEntitySectionManager`
+    - `gatherStats` is removed
+    - `sectionCount` - The number of sections in the storage.
+    - `tickingCount` - The number of chunks being ticked.
+- `net.minecraft.world.level.gameevent.GameEvent#bootstrap` is removed
+- `net.minecraft.world.level.gamerule`
+    - `GameRule` now takes in a `SerializableArgument$ContextFree` instead of an `ArgumentType`
+    - `GameRules#bootstrap` is removed
+- `net.minecraft.world.level.levelgen`
+    - `Aquifer$Config#rewrite` - Rewrites the density functions and returns the new config.
+    - `BelowZeroRetrogen` -> `RetroGen`
+        - `getNextStatus` - Returns the next status to run after the given status. 
+        - `keepsLight` - Whether the light engine is kept.
+        - `hasBelowZeroRetroGen` - Whether retrogen updates the chunks below zero if nothing is present.
+    - `ChunkTerrainBuilder` - Builds the terrain for the provided chunks.
+    - `DebugLevelSource`
+        - `AIR` -> `air`, now `private` and non-static from `protected`
+        - `BARRIER` -> `barrier`, now `private` and non-static from `protected`
+        - `BARRIER_HEIGHT` is now `private` from `public`
+        - `getBlockStateFor` now `private` and non-static from `public`
+    - `Heightmap#copyHeightmap` - Copies the chunk heightmap from one type to another.
+    - `NoiseChunk` now takes in the `ContextMap` sampler fields, the final `DensityFunction`, and the `Aquifer$Config` instead of the `Beardifier`, `NoiseGeneratorSettings`, and `Blender`
+        - `prepareColumn` - Creates and fills the `NoiseColumn` for the given XZ.
+        - `volumeWithBlocks` - Returns the `DensityVolume` of the volume's block position.
+    - `NoiseColumn#maxBlockY` - The maximum Y currently filled in the column.
+    - `NoiseGeneratorSettings` no longer takes in the default `BlockState`
+    - `NoiseRouter#rewrite` - Rewrites the density functions and returns the new router.
+    - `RandomState` is now `public` from `private`, taking in a `VerticalAnchor$Context` instead of an `int` sea level
+        - `create` split into `createForTesting`, `createForGenerator`
+            - No longer takes in the default `BlockState`
+            - `createForGenerator` now takes in the `ChunkGenerator` and `LevelHeightAccessor` insteead of the legacy random `boolean`, `int` sea level, and the `NoiseRouter`
+        - `surfaceSystem` -> `materialSystem`
+        - `verticalAnchors` - The context containing the world height values.
+    - `SurfaceExtensions` - Extensions for specific surface noises.
+    - `VerticalAnchor` is now a `record` from an `interface`
+        - The constructor takes in a `$Type` and an `int` offset
+        - `BOTTOM`, `TOP` are now `private` from `public`
+        - `$AboveBottom` replaced by `$Type#ABOVE_BOTTOM`
+        - `$Absolute` replaced by `$Type#ABSOLUTE`
+        - `$BelowTop` replaced by `$Type#BELOW_TOP`
+        - `$RelativeToSeaLevel` replaced by `$Type#RELATIVE_TO_SEA_LEVEL`
+    - `WorldDimensions` now takes in a `HolderLookup` instead of a `Registry`
+    - `WorldGenerationContext` -> `VerticalAnchor$Context`
+        - `of` -> `from`
+    - `WorldGenSettings$of` now takes in a `HolderLookup$Provider` instead of a `RegistryAccess`
+- `net.minecraft.world.level.levelgen.blockpredicates`
+    - `BelowHeightmapPredicate`, `BlockPredicate#belowHeightmap` - A predicate that checks whether the block origin's Y is below the given heightmap Y.
+    - `BlockPredicate`
+        - `FLUID_SOURCE_BLOCK` - Whether the fluid has the source property set to true.
+        - `ANY_FLUID_STATE` - Matches any fluid state.
+        - `matchesSourceFluids` - A predicate matching whether the fluid has the source property set to true.
+        - `matchesFluids` now has an overload that can taken in a `StatePropertiesPredicate`
+    - `MatchingFluidsPredicate` can now takes in a `StatePropertiesPredicate`
+- `net.minecraft.world.level.levelgen.carver.WorldCarverTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.level.levelgen.densityfunction`
+    - `DensityBuffer`
+        - `slice` - Creates a new buffer of the specified size.
+        - `copyFrom` now has an overload that takes in the `int` index bounds and the `int` length
+        - `asArrayUnsafe` - Returns the stored `float` array representing the buffer data.
+    - `DensityFunction`
+        - `idShortString` - Returns the the short string identifier for the provided holder.
+        - `getDebugName` - Returns the identifier of the density function type.
+        - `$CompileContext`
+            - `upscalerCache` - The cache containing the upscaler for the associated parameters.
+            - `verticalAnchors` - The context containing the world height values.
+    - `DensityFunctions`
+        - `interpolated` replaced with `linearUpscale`
+        - `nearestNeighborUpscale` - Samples the input function and then upscales using the nearest neighbor algorithm.
+        - `linearUpscale` - Samples the input function and then upscales using linear interpolation.
+        - `cubicUpscale` - Samples the input function and then upscales using cubic interpolation.
+        - `cubicBSplineUpscale` - Samples the input function and then upscales using a basis spline with third-order polynomials.
+        - `upscale` - Samples the input function and then upscales along the axes using the given mode algorithm(s).
+        - `yClampedGradient` now has an overload that can take in `VerticalAnchor`s for the to and from Y positions
+        - `domainWarp` - Samples the input function using an offset to the sampled coordinate.
+        - `bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+        - `$HolderHolder` is now a `final class` from a `record`
+    - `DensityVolume`
+        - `fitsOnGrid` - Whether the given XYZ steps are an integer point on the grid.
+        - `strideX`, `strideY`, `strideZ` - How far each step in the given direction goes.
+    - `SamplerContext#clearCaches`, `$CacheCell#clear` - Clears the cache cells by closing the buffer.
+    - `TracyProfiledFunction` - A density function that profiled by the tracy client.
+- `net.minecraft.world.level.levelgen.densityfunction.generator.GradientFunction` now takes in `$Coordinate`s instead of `int`s for the to and from coordinate
+    - `$Coordinate` - An interface that defines a coordinate location given some context.
+        - `$Absolute` - An absolute location.
+        - `$YAnchor` - A location relative to the vertical anchor context.
+- `net.minecraft.world.level.levelgen.densityfunction.op`
+    - `DomainWarpFunction` - A density function that samples the input function with an offset to the sampled coordinate.
+    - `InterpolatedFunction` replaced by `UpscaleFunction`, not one-to-one
+    - `SplineFunction$Sampler` now takes in a `CubicSpline$Multipoint` instead of a `CubicSpline`
+- `net.minecraft.world.level.levelgen.densityfunction.op.upscale`
+    - `PolymorphicUpscaler` - An implementation of the `Upscaler` to be monomorphized.
+    - `UpscaleFunction` - A function that samples some input at a reduce resolution, then upscales along each axis using the specified mode algorithms.
+    - `Upscaler` - An interface that upscales the sampled values in the density buffer.
+- `net.minecraft.world.level.levelgen.feature`
+    - `AbstractOreFeature`
+        - `canReplaceOre` -> `checkAirExposure`, no longer taking in the `BlockState` and `BlockReplacement`
+        - `isAdjacentToAir` is now `private` from `public`
+    - `CrevasseFeature` - A feature that generates a crevasse.
+    - `FeatureTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `LargeDripstoneFeature` -> `LargeSpeleothemFeature`, now taking in the base `BlockState`
+    - `OreFeature#doPlace` no longer takes in the Y start and size `int`s
+    - `SpeleothemClusterFeature` now takes in the `$PlacementOptions`
+        - The constructor now has an overload that defaults the placement options to `$PlacementOptions#DEFAULT`
+        - `$PlacementMode` - An enum dictating what type of speleothems can be placed.
+        - `$PlacementOptions` - The options indicating how the speleothems can be placed.
+    - `SpeleothemUtils`
+        - `buildBaseToTipColumn`, `growSpeleothem` now has overloads that take in the `$BaseBlockTransformer`
+        - `$BaseBlockTransformer` - How the base block the speleothem is attached to changes.
+- `net.minecraft.world.level.levelgen.feature.trunkplacers.StraightTrunkPlacer` now has an overload that takes in an `IntProvider` for the trunk width
+- `net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProviderTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.level.levelgen.material`
+    - `MaterialRuleContext` constructor is now `public` from package-private, taking in the `BiomeResolver` instead of a function for the biome getter and no longer taking in the `VerticalAnchor$Context`
+        - `updateXZ`, `updateY` are now `public` from package-private
+    - `MaterialRules#bootstrapRules`, `bootstrapConditions` now take in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `MaterialSystem` no longer takes in the default `BlockState`
+        - `topMaterial` is removed
+        - `surfaceExtensions` - The extensions to the surface terrain.
+- `net.minecraft.world.level.levelgen.placement`
+    - `PlacementContext` is now a `record`, no longer extending `WorldGenerationContext`
+        - The constructor now takes in the `VerticalAnchor$Context`
+    - `PlacementModifier#modifyXzDomain` - Specifies the domain of the potential placement locations.
+    - `PlacementModifierTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.level.levelgen.structure`
+    - `BoundingBox`
+        - `forAllTopCorners` - A consumer taking in the top four corners of the box.
+        - `forAllBottomCorners` - A consumer taking in the bottom four corners of the box.
+    - `Structure`
+        - `generate` no longer takes in the `int` references, and takes in the `HolderGetter$Provider` instead of the `RegistryAccess`
+        - `$GenerationContext` now takes in the `HolderGetter$Provider` instead of the `RegistryAccess`
+    - `StructureCheck` now takes in the `HolderGetter$Provider` instead of the `RegistryAccess`
+        - `loadStructures` -> `SerializableChunkData$StructureData#parseStructureStartsWithReferenceCount`, not one-to-one
+    - `StructureSet#tryGenerateStartInChunk` - Attempts to generate the structure start in the given chunk, returning the `StructureStart` if successful, or `null` on failure.
+    - `StructureStart`
+        - `INVALID_START_ID`, `INVALID_START` are removed
+        - `loadStaticStart` -> `load`, now taking in the `Structure`
+        - `isValid` is removed, replaced by checking if `StructureStart` is `null`
+        - `setReferences` - Sets the number of references to the structure start.
+- `net.minecraft.world.level.levelgen.structure.pieces`
+    - `PiecesContainer`
+        - `isEmpty` is removed
+        - `load` now returns `null` if no pieces are found
+    - `StructurePiecesBuilder#build` -> `buildOrThrow`
+        - `build` still exists, returning `null` if no pieces are found
+    - `StructurePieceSerializationContext` no longer takes in the `ResourceManager`
+- `net.minecraft.world.level.levelgen.structure.placement.StructurePlacements#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.level.levelgen.structure.pools`
+    - `FeaturePoolElement` now takes in an optional `CornerConstraint`
+    - `LegacySinglePoolElement` now takes in an optional `CornerConstraint`
+    - `ListPoolElement` now takes in an optional `CornerConstraint`
+    - `SinglePoolElement` now takes in an optional `CornerConstraint`
+    - `StructurePoolElement` now takes in an optional `CornerConstraint`
+        - `cornerConstraintCodec` - The codec for an optional corner constraint.
+        - `getCornerConstraint` - Returns the corner constraint of the pool element.
+- `net.minecraft.world.level.levelgen.structure.pools.alias.PoolAliasBindings#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.level.levelgen.structure.structures.RuinedPortalPiece` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+- `net.minecraft.world.level.levelgen.structure.templatesystem`
+    - `CornerConstraint` - A check to validate whether the corner of some structure bounding box can be present as the designated location.
+    - `CornersToCheck` - What corners to check when validating the constraint.
+    - All `RuleTest` implementations are now `record`s instead of `class`es
+    - `RuleTest` is now an `interface` instead of an abstract `class`
+        - `getType` replaced by `codec`, now a `MapCodec` instead of a `RuleTestType`, `public` instead of `protected`
+        - `either` is removed
+    - `RuleTestType` interface is removed
+        - Constants are now inlined into `RuleTestTypes#bootstrap`, use the `CODEC` fields on each test instead
+        - `codec` -> `RuleTest#codec`
+    - `RuleTestTypes` - Registers the vanilla rule test types.
+    - `StructureTemplate`
+        - `EMPTY` - An empty template.
+        - `setAuthor` is removed
+        - `fillFromWorld` is now `private` from `public`
+        - `createFromWorld` - Creates a structure template from a location in the level.
+        - `load` -> `loadFrom`, now `private` from `public`
+            - `load` still exists as a static method that constructs the `StructureTemplate` from the provided `CompoundTag`
+    - `StructureProcessorTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `StructureTemplateManager`
+        - `getOrCreate` replaced by `getOrEmpty`
+            - No longer creates a new template if not present, instead returns an empty template
+        - `store` - Stores the template into the structure repository.
+- `net.minecraft.world.level.material`
+    - `EmptyFluid` is now `protected`, taking in the `Fluid$Properties`
+    - `FlowingFluid` is now `protected`, taking in the `Fluid$Properties`
+        - `FALLING` replaced by `SOURCE`, not one-to-one
+        - `getFlowing` methods have been combined into a single `getFlowing` method taking in an `int` amount, returning a `FluidState`
+        - `getSource` methods have been combined into a single `getSource` method that returns a `FluidState`
+        - `beforeDestroyingBlock` is no longer abstract
+    - `Fluid` now takes in the `Fluid$Properties`
+        - `makeDefaultState` - The default state of the fluid.
+        - `canBeReplacedWith` now takes in a `FluidState` instead of a `Fluid`
+        - `isFalling` - Whether the fluid is currently falling (i.e., not source with the full fluid amount).
+        - `isSame`, `is` are removed
+        - `getBucket` now returns a `ResourceKey` of the `Item` instead of the item itself
+        - `getFlowScale` - Returns the scalar applied to the flow rate of the fluid.
+        - `getExplosionResistance` is no longer abstract
+        - `getDrag` - Returns the drag an entity experiences when moving through the fluid.
+        - `getFallDistanceMultiplier` - How much to multiply the fall distance by when moving vertically in the fluid.
+        - `getFogType` - The type of fog that should be displayed while the camera's view is within the fluid.
+        - `getUseCameraPositionForFogDetection` - When `true`, the `Camera` will attempt to use its position to determine whether it should display the `FluidState`'s fog type.
+        - `dripstoneTransferProbability` - The probability of the fluid on the dripstone transforming the block at the checked position.
+        - `isPathfindable` - If the fluid can be pathfinded through.
+        - `$Properties` - The basic properties all fluids can have.
+    - `FluidIds`, `Fluids#FLOWING_WATER`, `FLOWING_LAVA` are removed
+    - `FluidState`
+        - `isSourceOfType` now has an overload that takes in a `TagKey`
+        - `isFalling` - Whether the fluid is currently falling (i.e., not source with the full fluid amount).
+        - `canBeReplacedWith` now takes in a `FluidState` instead of a `Fluid`
+    - `LavaFluid` is no longer abstract, now taking in the `Fluid$Properties`
+        - `$Flowing`, `$Source` are removed
+    - `WaterFluid` is no longer abstract, now taking in the `Fluid$Properties`
+        - `$Flowing`, `$Source` are removed
+- `net.minecraft.world.level.pathfinder.PathType`
+    - `TRAPDOOR` -> `DROP_DOWN`
+    - `STICKY_HONEY` -> `STICKY`
+    - `COCOA` -> `AVOID_IN_AIR`
+    - `ON_TOP_OF_TRAPDOOR` -> `ON_TOP_OF_DROP_DOWN`
+    - `isForState` - Whether the `BlockState` has the associated `PathType`.
+- `net.minecraft.world.level.saveddata.maps.MapDecorationTypes$bootstrap` is removed
+- `net.minecraft.world.level.storage`
+    - `LevelStorageSource`
+        - `readExistingSavedData` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+        - `writeWorldGenSettings` now takes in a `HolderGetter$Provider` instead of a `RegistryAccess`
+    - `SavedDataStorage` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+        - `LEGACY_DATA_VERSION` - The default version of legacy data in the storage.
+    - `TagValueInput`
+        - `create` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+        - `$DecodeFromFieldFailedProblem`, `$DecodeFromListFailedProblem`, `$DecodeFromMapFailedProblem`, `$UnexpectedListElementTypeProblem`, `$UnexpectedNonNumberProblem`, `$UnexpectedTypeProblem` now implement `ProblemReporter$Warning`
+    - `TagValueOutput`
+        - `createWithContext` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+        - `$EncodeToFieldFailedProblem`, `$EncodeToListFailedProblem`, `$EncodeToMapFailedProblem` now implement `ProblemReporter$Warning`
+    - `ValueInput#lookup` now returns a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+    - `ValueInputContextHelper` now takes in a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+        - `lookup` now returns a `HolderGetter$Provider` instead of a `HolderLookup$Provider`
+- `net.minecraft.world.level.storage.loot`
+    - `LootContextUser#getReferencedContextParams` -> `getRequiredParams`, no longer `default`
+    - `Validatable`
+        - `validateConditionHolder` - Validates a holder-wrapped `LootItemCondition`.
+        - `validateIfConditionCanPass` - Returns `true` if the condition can be successfully validated.
+    - `ValidationContext` no longer takes in the `HolderGetter$Provider`
+        - `validateContextUsage` -> `LootContextUser#validateContextUsage`
+        - `resolver` is removed
+        - `contextKeySet` - The key set to validate against.
+        - `$MinBoundsProblem` now implements `ProblemReporter$Warning`
+        - `$ParametersNotProvidedProblem`, `$RecursiveElementReferenceProblem`, `$RecursiveTagReferenceProblem` now implement `ProblemReporter$Error`
+    - `ValidationContextSource` no longer takes in the `HolderGetter$Provider`
+- `net.minecraft.world.level.storage.loot.entries`
+    - `LootPoolEntries#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `UniformContainerBase$Builder` no longer implements `FunctionUserBuilder`
+        - Its superclass still does, however
+- `net.minecraft.world.level.stroage.loot.functions`
+    - `ApplyBonusCount` now extends `LootItemConditionalFunction$ContextUser`
+    - `CopyBlockState` now extends `LootItemConditionalFunction$ContextUser`
+    - `CopyComponentsFunction` now extends `LootItemConditionalFunction$ContextUser`
+    - `CopyNameFunction` now extends `LootItemConditionalFunction$ContextUser`
+    - `EnchantedCountIncreaseFunction` now extends `LootItemConditionalFunction$ContextUser`
+    - `EnchantRandomlyFunction` now extends `LootItemConditionalFunction$ContextUser`
+    - `EnchantWithLevelsFunction` now extends `LootItemConditionalFunction$ContextUser`
+    - `ExplorationMapFunction` now extends `LootItemConditionalFunction$ContextUser`
+    - `FillPlayerHead` now extends `LootItemConditionalFunction$ContextUser`
+    - `LootItemConditionalFunction`
+        - `validateCustom` - Validates additional fields provided by the function.
+            - Replaces overriding `validate` as it is now `final`
+        - `$ContextUser` - A loot function that is a `LootContextUser`.
+    - `LootItemFunction` now extends `Validatable` instead of `LootContextUser`
+    - `LootItemFunctions#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `SetLoreFunction` now extends `LootItemConditionalFunction$ContextUser`
+    - `SetNameFunction` now extends `LootItemConditionalFunction$ContextUser`
+- `net.minecraft.world.level.storage.loot.parameters.LootContextParamSets`
+    - `STREAM_CODEC` - The network codec.
+    - `COMMAND` split into `COMMAND_PREDICATE`, `COMMAND_MODIFIER`; not one-to-one
+    - `bootstrap` is removed
+- `net.minecraft.world.level.storage.loot.predicates`
+    - `DamageSourceCondition` now implements `LootItemCondition$ContextUser`
+    - `EnchantmentActiveCheck` now implements `LootItemCondition$ContextUser`
+    - `EntityHasScoreCondition` now implements `LootItemCondition$ContextUser`
+    - `EnvironmentAttributeCheck` now implements `LootItemCondition$ContextUser`
+    - `LocationCheck` now implements `LootItemCondition$ContextUser`
+    - `LootItemCondition`  now extends `Validatable` instead of `LootContextUser`
+        - `constantValue` - Returns whether a condition can return a deterministic result (typically from the presence of a context param), or `null`.
+        - `validateConstantConditions` - Returns whether a condition can return a deterministic result (typically from the presence of a context param), or `null`; reports a warning if the visted objects is not empty.
+        - `canPass` - Whether the constant value is not `false`.
+        - `$AlwaysFalseWarning`, `$AlwaysTrueWarning` - Warnings for the constant `boolean` values.
+        - `$ConstantConditionEvaluationContext` - The evaluation context when determining whether a condition is constant.
+        - `$ContextUser` - A loot condition that can require a set of context params.
+    - `LootItemConditionTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+    - `LootItemEntityPropertyCondition` now implements `LootItemCondition$ContextUser`
+    - `LootItemKilledByPlayerCondition` now implements `LootItemCondition$ContextUser`
+    - `MatchBlock` now implements `LootItemCondition$ContextUser`
+    - `MatchTool` now implements `LootItemCondition$ContextUser`
+- `net.minecraft.world.level.storage.loot.providers.nbt`
+    - `ContextNbtProvider` now implements `LootContextUser`
+    - `NbtProvider` now extends `Validatable` instead of `LootContextUser`
+    - `NbtProviders#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- ` net.minecraft.world.level.storage.loot.providers.number.floats.ContextFloatProviderTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- ` net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviderTypes#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- ` net.minecraft.world.level.storage.loot.providers.score`
+    - `ContextScoreboardNameProvider` now implements `LootContextUser`
+    - `ScoreboardNameProvider` now extends `Validatable` instead of `LootContextUser`
+    - `ScoreboardNameProviders#bootstrap` now takes in a `WritableRegistry` instead of a `Registry`, returning nothing
+- `net.minecraft.world.level.validation`
+    - `ContentValidationException`
+        - `getMessage` is removed
+        - `getIssues` - Returns the issues that violate the content restrictions.
+    - `DirectoryValidator`
+        - `validateSymlink` replaced with `validateAndResolveLink`, now taking in a `Path` and optionally the `BasicFileAttributes`, and returning the resolved `Path`, able to throw a `ContentValidationException`
+        - `validateDirectory` no longer returns anything, and can throw a `ContentValidationException`
+        - `validateKnownDirectory` no longer takes in the list of `ForbiddenSymlinkInfo`, now able to throw a `ContentValidationException`
+    - `ForbiddenSymlinkInfo` -> `ForbiddenLinkInfo`
+        - The constructor now takes in a `boolean` for whether the link has the windows `FILE_ATTRIBUTE_REPARSE_POINT` set 
+- `net.minecraft.world.phys`
+    - `AABB`
+        - `ofRadius` - Constructs a box centered around the given point with the XYZ radii.
+        - `sizedAround` - Constructs a box around the given point with the XYZ positive and negative radii.
+    - `Vec2#MAX`, `MIN` are removed
+- `net.minecraft.world.timeline.AttributeTrackSampler`
+    - `modifier` - Gets the attribute modifier to apply.
+    - `sampleArgument ` - Samples the argument at the current time.
