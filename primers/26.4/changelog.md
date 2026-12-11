@@ -1331,19 +1331,24 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
         - Functions no longer take in the `CommandBuildContext`
     - `parse(StringReader)`, `parse(StringReader, S)` methods now take a `ParseContext` instead of an arbitrary generic (i.e. `CommandSourceStack`)
     - `BooleanArgument` - A serializable command argument for a `boolean`.
+        - Replaces direct usage of `BoolArgumentType`
     - `BrigadierWrapperArgument` - A wrapper around the brigadier argument type.
     - `ComponentArgument#ERROR_INVALID_COMPONENT` is removed
     - `DimensionArgument#parse` now returns a `ResourceKey<Level>` instead of an `Identifier`
     - `DoubleArgument` - A serializable command argument for a `double`.
+        - Replaces direct usage of `DoubleArgumentType`
     - `EntityAnchorArgument#anchor` is now an argument type of an `$Anchor`
     - `EntityArgument`
         - `MAP_CODEC`, `STREAM_CODEC` - Codecs for the argument type.
         - `getSuggestedEntities` - Gets the stream of `Entity`s that match the command argument.
             - `$Info` replaced by `TYPE`
     - `FloatArgument` - A serializable command argument for a `float`.
+        - Replaces direct usage of `FloatArgumentType`
     - `HexColorArgument#INSTANCE` - The singleton of the argument.
     - `IntegerArgument` - A serializable command argument for a `int`.
+        - Replaces direct usage of `IntegerArgumentType`
     - `LongArgument` - A serializable command argument for a `long`.
+        - Replaces direct usage of `LongArgumentType`
     - `ParticleArgument#readParticle(StringReader, HolderLookup$Provider)` is removed
     - `PatternStringArgument` - A serializable command argument for a `Pattern`.
     - `ResourceArgument` no longer specifies a generic
@@ -1398,6 +1403,7 @@ The following is a non-exhaustive changelog of the differences from 26.3 to 26.4
     - `SerializableArgumentTypes` - All vanilla argument types.
     - `SlotSourceArgument$HolderResult`, `$LiteralResult`, `$Result` replaced by `$SlotResult`; not one-to-one
     - `StringArgument` - A serializable command argument for a `String`.
+        - Replaces direct usage of `StringArgumentType`
     - `StyleArgument#ERROR_INVALID_STYLE` is removed
     - `TimeArgument`
         - `time()` -> `unboundedTime`
