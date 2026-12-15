@@ -20,4 +20,11 @@ The following is a non-exhaustive changelog of the differences from 26.4 to 26.4
         - `getLastDebugMessages` - Gets the last debug messages written by the backend, if supported.
         - `$Enabled` no longer takes in the `boolean` for whether to capture debug messages
     - `VulkanInstance` no longer takes in the `boolean` for whether to add debug labels
+- `net.minecraft.client.Camera#MAX_FOV` - The maximum value the field-of-view can be calculated as.
 - `net.minecraft.client.main.GameConfig` no longer takes in the `boolean` for whether to render debug labels
+- `net.minecraft.network.protocol.common.custom`
+    - `ModListPayload#MAX_MOD_ID_SIZE` - The maximum, stringified length of the mod identifier key for the payload.
+    - `PropertyMap`
+        - `MAX_PROPERTY_ID_SIZE` - The maximum, stringified length of the property identifier key for the payload.
+        - `MAX_PROPERTY_VALUE_SIZE` - The maximum length of the string value for the payload.
+- `net.minecraft.resources.Identifier#streamCodec` - A network codec for an `Identifier` with a maximum, stringified length.
