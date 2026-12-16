@@ -27,4 +27,7 @@ The following is a non-exhaustive changelog of the differences from 26.4 to 26.4
     - `PropertyMap`
         - `MAX_PROPERTY_ID_SIZE` - The maximum, stringified length of the property identifier key for the payload.
         - `MAX_PROPERTY_VALUE_SIZE` - The maximum length of the string value for the payload.
+- `net.minecraft.network.protocol.game.ServerboundSetGameRulePacket`
+    - `STREAM_CODEC` now writes to / reads from a `RegistryFriendlyByteBuf` instead of a `ByteBuf`
+    - `$Entry` now takes in a `Holder`-wrapped `GameRule` instead of its `ResourceKey`
 - `net.minecraft.resources.Identifier#streamCodec` - A network codec for an `Identifier` with a maximum, stringified length.
