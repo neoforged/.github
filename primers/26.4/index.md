@@ -14,6 +14,7 @@ Thank you to:
 - @j10a1n15 for typos and clarifications
 - @fuzss for catching a typo
 - @cassiancc for typos and clarifications
+- @noobanidus for pointing out a missing link between the default Brigadier types and new serializable arguments
 
 ## Pack Changes
 
